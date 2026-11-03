@@ -571,8 +571,16 @@ export function extractBasicParams(basicObj: Record<string, any>): Record<string
     const hash =
       basicObj.hash ??
       basicObj.value ??
-      findInput(['hash160', 'hash', 'value', 'data'], 0)
-    return { hash, mode: basicObj.mode }
+      findInput(['hash160', 'hash', 'value', 'data', 'string-or-number-to-hash'], 0)
+    const firstInput = inputs[0]
+    const inferredMode =
+      basicObj.mode ??
+      (firstInput &&
+      (String(firstInput.name || '').toLowerCase() === 'string-or-number-to-hash' ||
+        String(firstInput.type || '').toLowerCase() === 'string-or-number')
+        ? 'cpp-push-hash160'
+        : undefined)
+    return { hash, mode: inferredMode }
   }
 
   if (role === 'number') {
@@ -1661,8 +1669,9 @@ function decompileRange(
         name: 'hash160',
         type: 'basic',
         role: 'hash160',
+        mode: 'htlc-equal',
         hash: h,
-        inputs: [{ name: 'hash160', type: 'string', value: h }]
+        inputs: [{ name: 'hash160', type: 'hash160', value: h }]
       })
       posRef.idx += 3
       continue
@@ -1682,7 +1691,7 @@ function decompileRange(
         role: 'hash160',
         hash: rawHex,
         mode: 'cpp-push-hash160',
-        inputs: [{ name: 'hash160', type: 'string', value: rawHex }]
+        inputs: [{ name: 'String-or-Number-to-Hash', type: 'string-or-number', value: rawHex }]
       })
       posRef.idx += 2
       continue
@@ -1695,15 +1704,14 @@ function decompileRange(
       (chunks[i + 1]!.opcode === OPCODES.OP_CHECKSIG || chunks[i + 1]!.opcode === OPCODES.OP_CHECKSIGVERIFY)
     ) {
       const pk = chunks[i]!.data!.toString('hex')
+      const isVerify = chunks[i + 1]!.opcode === OPCODES.OP_CHECKSIGVERIFY
       const actionObj: Record<string, any> = {
         name: 'check-signature-verification',
         type: 'basic',
         role: 'check-signature-verification',
+        verify: isVerify,
         pubkey: pk,
         inputs: [{ name: 'pubkey', type: 'pubkey', value: pk }]
-      }
-      if (chunks[i + 1]!.opcode === OPCODES.OP_CHECKSIGVERIFY) {
-        actionObj.verify = true
       }
       outActions.push(actionObj)
       posRef.idx += 2

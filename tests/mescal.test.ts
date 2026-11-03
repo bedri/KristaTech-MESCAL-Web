@@ -781,5 +781,21 @@ describe('10. C++ Core (kristatechd / kristatech-qt) ↔ Web Studio 5-Point Inte
     assert.equal(cppDecompiledP2pkh.valid, true, cppDecompiledP2pkh.error)
     assert.equal(cppDecompiledP2pkh.normalizedJson.actions[0].role, 'equalverify-checksig')
     assert.match(cppDecompiledP2pkh.asm, /^OP_DUP OP_HASH160 .+ OP_EQUALVERIFY OP_CHECKSIG$/)
+
+    // HTLC hash160 and OP_CHECKSIG check-signature-verification emit explicit mode: 'htlc-equal' and verify: false for C++ mescal.cpp parity
+    const htlcAndSig = compileMescal({
+      type: 'contract',
+      name: 'HtlcAndCheckSigParity',
+      actions: [
+        { type: 'basic', role: 'hash160', hash: DEMO_KEYS.secretHash160 },
+        { type: 'basic', role: 'drop' },
+        { type: 'basic', role: 'check-signature-verification', pubkey: DEMO_KEYS.alicePub }
+      ]
+    }, 'testnet')
+    assert.equal(htlcAndSig.valid, true, htlcAndSig.error)
+    assert.equal(htlcAndSig.normalizedJson.actions[0].mode, 'htlc-equal')
+    assert.equal(htlcAndSig.normalizedJson.actions[0].inputs[0].name, 'hash160')
+    assert.equal(htlcAndSig.normalizedJson.actions[0].inputs[0].type, 'hash160')
+    assert.equal(htlcAndSig.normalizedJson.actions[2].verify, false)
   })
 })
