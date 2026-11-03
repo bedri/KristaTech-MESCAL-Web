@@ -1413,11 +1413,17 @@ export function compileMescal(
     normalizedContract = {
       type: 'contract',
       name: contractName,
+      active_contract: contractName,
       actions: acts,
       contract: {
         type: 'contract',
         name: contractName,
-        actions: acts
+        actions: acts,
+        [contractName]: {
+          type: 'contract',
+          name: contractName,
+          actions: acts
+        }
       }
     }
   }
