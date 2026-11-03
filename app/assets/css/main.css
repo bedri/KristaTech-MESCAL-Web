@@ -1,0 +1,194 @@
+@import "tailwindcss";
+@import "@nuxt/ui";
+
+@theme {
+  --font-sans: 'Plus Jakarta Sans', 'Inter', 'Noto Sans SC', 'Noto Sans JP', 'Noto Sans KR', 'PingFang SC', 'Hiragino Sans', 'Malgun Gothic', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Fira Code', 'Noto Sans SC', 'Noto Sans JP', 'Noto Sans KR', ui-monospace, SFMono-Regular, monospace;
+
+  --color-krista-50: #f2f6fb;
+  --color-krista-100: #e1ebf6;
+  --color-krista-200: #c8daf0;
+  --color-krista-300: #a3c1e5;
+  --color-krista-400: #7695cd;
+  --color-krista-500: #5778b8;
+  --color-krista-600: #435f9c;
+  --color-krista-700: #374d7f;
+  --color-krista-800: #30426a;
+  --color-krista-900: #131b2e;
+  --color-krista-950: #0d1321;
+
+  --color-salmon-400: #f5897c;
+  --color-salmon-500: #eb6b5b;
+}
+
+/* 1. Dark Mode & Light-Dark System Tokens (dark-mode) */
+:root {
+  color-scheme: light dark;
+  --bg-page: light-dark(#f3f6fc, #0a0f1d);
+  --bg-card: light-dark(rgba(255, 255, 255, 0.92), rgba(18, 26, 46, 0.88));
+  --bg-elevated: light-dark(#edf2fa, #162038);
+  --bg-subtle: light-dark(#f8fafd, #0d1424);
+  --text-main: light-dark(#0f172a, #f1f5f9);
+  --text-muted: light-dark(#475569, #94a3b8);
+  --border-card: light-dark(rgba(203, 213, 225, 0.8), rgba(45, 64, 102, 0.65));
+  --card-shadow: light-dark(
+    0 4px 20px -2px rgba(15, 23, 42, 0.05),
+    0 10px 30px -5px rgba(0, 0, 0, 0.35)
+  );
+  --accent-primary: #7695cd;
+  --accent-salmon: #f5897c;
+  --scroll-thumb: light-dark(#94a3b8, #33466e);
+  --scroll-track: light-dark(#e2e8f0, #0a0f1d);
+
+  scrollbar-color: var(--scroll-thumb) var(--scroll-track);
+  scrollbar-width: thin;
+}
+
+:root[data-theme="dark"],
+html.dark {
+  color-scheme: dark;
+}
+
+:root[data-theme="light"],
+html.light {
+  color-scheme: light;
+}
+
+body {
+  background-color: var(--bg-page);
+  background-image:
+    radial-gradient(at 12% 8%, rgba(118, 149, 205, 0.14) 0px, transparent 45%),
+    radial-gradient(at 88% 12%, rgba(245, 137, 124, 0.10) 0px, transparent 40%);
+  background-attachment: fixed;
+  color: var(--text-main);
+  font-family: var(--font-sans);
+  min-height: 100vh;
+  margin: 0;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+:lang(zh),
+html[lang="zh"] body {
+  font-family: 'Plus Jakarta Sans', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+}
+
+:lang(ja),
+html[lang="ja"] body {
+  font-family: 'Plus Jakarta Sans', 'Noto Sans JP', 'Hiragino Sans', 'Yu Gothic', sans-serif;
+}
+
+:lang(ko),
+html[lang="ko"] body {
+  font-family: 'Plus Jakarta Sans', 'Noto Sans KR', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+}
+
+/* 2. Component-Specific Dark Theme Override for Code & CScript Terminals (component-specific-light-dark-theme) */
+.terminal-block {
+  color-scheme: dark;
+  --bg-terminal: light-dark(#f8fafc, #070b14);
+  --text-terminal: light-dark(#0f172a, #e2e8f0);
+  --border-terminal: light-dark(#cbd5e1, #223254);
+  background-color: var(--bg-terminal);
+  color: var(--text-terminal);
+  border: 1px solid var(--border-terminal);
+  font-family: var(--font-mono);
+}
+
+/* 3. Scrollbar Customization with @supports fallback (customize-scrollbar-color-and-thickness & css-layout) */
+.custom-scroll {
+  scrollbar-color: var(--scroll-thumb) transparent;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+}
+
+dialog.krista-dialog::backdrop {
+  background-color: rgba(10, 15, 29, 0.72);
+  backdrop-filter: blur(6px);
+}
+
+@supports not (scrollbar-color: auto) {
+  .custom-scroll::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  .custom-scroll::-webkit-scrollbar-track {
+    background: var(--scroll-track);
+  }
+  .custom-scroll::-webkit-scrollbar-thumb {
+    background-color: var(--scroll-thumb);
+    border-radius: 9999px;
+  }
+}
+
+/* 4. Post-interaction Form Validation (:user-invalid / :user-valid) & 5. Parent :has() Styling */
+.mescal-input {
+  background-color: var(--bg-subtle);
+  color: var(--text-main);
+  border: 1px solid var(--border-card);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+
+.mescal-input:focus {
+  outline: none;
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 3px rgba(118, 149, 205, 0.22);
+}
+
+.mescal-input:user-invalid {
+  border-color: #ef4444;
+}
+
+.mescal-input:user-valid {
+  border-color: rgba(16, 185, 129, 0.5);
+}
+
+.field-group {
+  border: 1px solid var(--border-card);
+  border-radius: 0.875rem;
+  background-color: var(--bg-elevated);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.15s ease;
+}
+
+.field-group:has(.mescal-input:focus) {
+  border-color: var(--accent-primary);
+  box-shadow: 0 4px 16px -4px rgba(118, 149, 205, 0.18);
+}
+
+.field-group:has(.mescal-input:user-invalid) {
+  border-color: rgba(239, 68, 68, 0.65);
+  background-color: rgba(239, 68, 68, 0.05);
+}
+
+/* 7. Typography Layout & Legibility (improve-text-layout-and-legibility) */
+h1,
+h2,
+h3,
+h4,
+.heading-balance {
+  text-wrap: balance;
+}
+
+p,
+.text-pretty {
+  text-wrap: pretty;
+  overflow-wrap: break-word;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.krista-card {
+  background-color: var(--bg-card);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--border-card);
+  border-radius: 1.125rem;
+  box-shadow: var(--card-shadow);
+}
+
+.krista-elevated {
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-card);
+  border-radius: 0.875rem;
+}

@@ -1,0 +1,34 @@
+# KristaTech MESCAL L-1 Smart Contract Studio
+
+**KristaTech Coin** blokzincirinin yerleşik **MESCAL (Minimalistically Envisioned Smart Contract Assembling Language v1.0.0)** Katman-1 (L-1) akıllı kontrat sistemi için geliştirilmiş kullanıcı dostu **Nuxt 4** kontrol, oluşturma, Taproot (P2TR) derleme ve on-chain çözümleme uygulaması.
+
+## Öne Çıkan Özellikler
+
+1. **24 Kurumsal & Kişisel L-1 Kontrat Şablonu**:
+   - **Kişisel Güvenlik & Miras**: Vadeli Mevduat (`Time-Locked Deposit`), Hırsızlık Önleyici Sıcak/Soğuk Kasa (`Anti-Theft Vault`), 2/3 Vasi Sosyal Kurtarma (`Social Recovery`), Dijital Miras (`Dead Man's Switch`), İki Faktörlü Cüzdan (`2FA`).
+   - **DeFi & Kurumsal Finans**: Kademeli Hak Ediş (`Milestone Vesting`), Teminatlı Kredi & Likidasyon, Zincirler Arası Atomik Takas (`HTLC`), Çift Depozitolu P2P Takas.
+   - **E-Ticaret & Gayrimenkul**: Kargo Teslimatında Ödeme (`Pay-on-Delivery`), Abonelik/Maaş Çekim Yetkisi (`Subscription Pull`), Noter Hakemli Gayrimenkul Tapu Takası, Kira Depozitosu Kasası.
+   - **DAO, Yönetişim & Denetim**: 3-of-5 Yönetim Kurulu Hazinesi, Ağırlıklı Oylama (`Weighted Voting`), DAO Çıkış Hakkı (`Ragequit`), Denetçi Onaylı Bütçe.
+   - **Oyun, Espor & IoT/Sigorta**: P2P Tahmin Piyasası, Espor Turnuva Ödül Havuzu, Elektrikli Araç Şarj Mikro-Ödeme, Parametrik Uçuş Rötar Sigortası.
+   - **KristaTech Özel Madencilik Kilitleri**: `coin-lock-miner` (`TX_ADAM_COINLOCK`) ve `pow-miner` (`TX_ADAM_POWLOCK`).
+2. **Hibrit L-1 Derleyici & BIP-341 Taproot (P2TR) Motoru**:
+   - KristaTech düğümü (`kristatechd`) çevrimiçiyken canlı RPC (`compilemescal`, `compilemescaltotaproot`, `decompilemescal`) doğrulaması yapar; düğüm çevrimdışıyken bile %100 uyumlu yerleşik TypeScript `CMescal` motoru ve `secp256k1` TapLeaf (`0xc0`) + Bech32m (`kt1p...` / `tk1p...`) hesaplayıcısı ile kesintisiz çalışır.
+3. **On-Chain Kontrat Sorgulama & Görsel Dal (Branch) Analizi**:
+   - TXID, UTXO, Taproot/P2SH adresi veya ham `scriptPubKey` hex kodunu çözümleyerek `IF` / `ELSE` harcama dallarını, `OP_CHECKLOCKTIMEVERIFY` kilit olgunluğunu ve gerekli imza/sır koşullarını görselleştirir.
+4. **Kontrat Çalıştırma & Harcama (Unlock / Witness) Sihirbazı**:
+   - Seçilen harcama dalına göre gerekli `scriptSig` / Witness yığınını ve `kristatech-cli` (`createrawtransaction`, `signrawtransaction`, `sendrawtransaction`) komutlarını üretir.
+
+## Kurulum ve Çalıştırma
+
+```bash
+# Geliştirme sunucusunu başlatmak için (Varsayılan Port: 27779)
+./start.sh
+# veya
+npm run dev
+```
+
+Üretim derlemesi almak için:
+
+```bash
+npm run build
+```
