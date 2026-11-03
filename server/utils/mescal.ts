@@ -551,8 +551,12 @@ export function extractBasicParams(basicObj: Record<string, any>): Record<string
 
   if (role === 'check-signature-verification') {
     const pubkey = basicObj.pubkey ?? findInput(['pubkey', 'public-key', 'key'], 0)
+    const pubkeyHash =
+      basicObj['pubkey-hash'] ??
+      basicObj.pubkeyHash ??
+      findInput(['pubkey-hash', 'pubkeyhash', 'hash160'], 0)
     const verify = Boolean(basicObj.verify || basicObj.opcode === 'OP_CHECKSIGVERIFY')
-    return { pubkey, verify }
+    return { pubkey, 'pubkey-hash': pubkeyHash, verify }
   }
 
   if (role === 'equalverify-checksig') {
@@ -708,11 +712,24 @@ function compileBasicObj(basicObj: Record<string, any>, outParts: Buffer[]): { o
       outParts.push(Buffer.from([OPCODES.OP_EQUAL]))
     }
   } else if (role === 'check-signature-verification') {
-    if (!isValidPubkeyHex(params.pubkey)) {
-      return { ok: false, error: 'Invalid pubkey value (must be 66 hex chars starting with 02/03 or 130 hex chars starting with 04)' }
+    const candidateHash =
+      typeof params['pubkey-hash'] === 'string' && isHex(params['pubkey-hash']) && params['pubkey-hash'].length === 40
+        ? params['pubkey-hash']
+        : typeof params.pubkey === 'string' && isHex(params.pubkey) && params.pubkey.length === 40
+          ? params.pubkey
+          : null
+    if (candidateHash && !isValidPubkeyHex(params.pubkey)) {
+      // C++ decompiler compatibility: if check-signature-verification carries a 20-byte pubkey-hash, emit standard P2PKH (equalverify-checksig)
+      outParts.push(Buffer.from([OPCODES.OP_DUP, OPCODES.OP_HASH160]))
+      outParts.push(pushData(Buffer.from(candidateHash, 'hex')))
+      outParts.push(Buffer.from([OPCODES.OP_EQUALVERIFY, OPCODES.OP_CHECKSIG]))
+    } else {
+      if (!isValidPubkeyHex(params.pubkey)) {
+        return { ok: false, error: 'Invalid pubkey value (must be 66 hex chars starting with 02/03 or 130 hex chars starting with 04)' }
+      }
+      outParts.push(pushData(Buffer.from(params.pubkey, 'hex')))
+      outParts.push(Buffer.from([params.verify ? OPCODES.OP_CHECKSIGVERIFY : OPCODES.OP_CHECKSIG]))
     }
-    outParts.push(pushData(Buffer.from(params.pubkey, 'hex')))
-    outParts.push(Buffer.from([params.verify ? OPCODES.OP_CHECKSIGVERIFY : OPCODES.OP_CHECKSIG]))
   } else if (role === 'equalverify-checksig') {
     const pkHash = params['pubkey-hash']
     if (typeof pkHash !== 'string' || !isHex(pkHash) || pkHash.length !== 40) {
@@ -792,13 +809,22 @@ function compileBasicObj(basicObj: Record<string, any>, outParts: Buffer[]): { o
   } else if (role === 'pow-miner') {
     // Real KristaTech Core TX_ADAM_POWLOCK script:
     // <Nonce> <Challenge> <MinerPubKey> OP_DROP OP_DROP OP_DROP <LockTime> OP_CHECKLOCKTIMEVERIFY OP_DROP OP_DUP OP_HASH160 <PubKeyHash> OP_EQUALVERIFY OP_CHECKSIG
-    const nonceVal = getIntFromVal(params.nonce)
-    if (nonceVal === null || nonceVal < 0n || nonceVal > MAX_INT64) {
-      return { ok: false, error: 'Invalid nonce in pow-miner (must be non-negative 64-bit integer)' }
+    let noncePush: Buffer | null = null
+    if (typeof params.nonce === 'string' && isHex(params.nonce) && params.nonce.length >= 2) {
+      noncePush = pushData(Buffer.from(params.nonce, 'hex'))
+    } else {
+      const nonceVal = getIntFromVal(params.nonce)
+      if (nonceVal !== null && nonceVal >= 0n && nonceVal <= MAX_INT64) {
+        const numBytes = nonceVal === 0n ? Buffer.from([0x00]) : serializeScriptNum(nonceVal)
+        noncePush = pushData(numBytes)
+      }
+    }
+    if (!noncePush) {
+      return { ok: false, error: 'Invalid nonce in pow-miner (must be hex string or non-negative 64-bit integer)' }
     }
     const challengeRaw = params.challenge
     let challengePush: Buffer | null = null
-    if (typeof challengeRaw === 'string' && isHex(challengeRaw) && challengeRaw.length >= 16) {
+    if (typeof challengeRaw === 'string' && isHex(challengeRaw) && challengeRaw.length >= 2) {
       challengePush = pushData(Buffer.from(challengeRaw, 'hex'))
     } else {
       const challengeInt = getIntFromVal(challengeRaw)
@@ -820,7 +846,7 @@ function compileBasicObj(basicObj: Record<string, any>, outParts: Buffer[]): { o
     if (typeof pkHash !== 'string' || !isHex(pkHash) || pkHash.length !== 40) {
       return { ok: false, error: 'Invalid pubkey-hash in pow-miner (must be 40 hex chars)' }
     }
-    outParts.push(pushInt64(nonceVal))
+    outParts.push(noncePush)
     outParts.push(challengePush)
     outParts.push(pushData(Buffer.from(params.pubkey, 'hex')))
     outParts.push(Buffer.from([OPCODES.OP_DROP, OPCODES.OP_DROP, OPCODES.OP_DROP]))
@@ -847,36 +873,42 @@ function compileActionNode(
   }
 
   let resolved = node
-  if (typeof node === 'string') {
-    if (!isSafeObjectKey(node)) {
-      return { ok: false, error: `Invalid symbol reference: ${node}` }
+  const symName =
+    typeof node === 'string'
+      ? node
+      : node && typeof node === 'object' && !node.role && !Array.isArray(node.actions) && typeof node.name === 'string'
+        ? node.name
+        : null
+  if (symName) {
+    if (!isSafeObjectKey(symName)) {
+      return { ok: false, error: `Invalid symbol reference: ${symName}` }
     }
     if (
       root?.['symbol-table'] &&
       typeof root['symbol-table'] === 'object' &&
-      Object.prototype.hasOwnProperty.call(root['symbol-table'], node)
+      Object.prototype.hasOwnProperty.call(root['symbol-table'], symName)
     ) {
-      resolved = { ...root['symbol-table'][node] }
+      resolved = { ...root['symbol-table'][symName] }
     } else if (
       root?.basic &&
       typeof root.basic === 'object' &&
-      Object.prototype.hasOwnProperty.call(root.basic, node)
+      Object.prototype.hasOwnProperty.call(root.basic, symName)
     ) {
-      resolved = { ...root.basic[node], type: 'basic' }
+      resolved = { ...root.basic[symName], type: 'basic' }
     } else if (
       root?.condition &&
       typeof root.condition === 'object' &&
-      Object.prototype.hasOwnProperty.call(root.condition, node)
+      Object.prototype.hasOwnProperty.call(root.condition, symName)
     ) {
-      resolved = { ...root.condition[node], type: 'condition' }
+      resolved = { ...root.condition[symName], type: 'condition' }
     } else if (
       root?.contract &&
       typeof root.contract === 'object' &&
-      Object.prototype.hasOwnProperty.call(root.contract, node)
+      Object.prototype.hasOwnProperty.call(root.contract, symName)
     ) {
-      resolved = { ...root.contract[node], type: 'contract' }
+      resolved = { ...root.contract[symName], type: 'contract' }
     } else {
-      return { ok: false, error: `Undefined symbol reference: ${node}` }
+      return { ok: false, error: `Undefined symbol reference: ${symName}` }
     }
   }
 
@@ -1322,30 +1354,42 @@ export function compileMescal(
   let contractName = 'MescalContract'
   let normalizedContract: Record<string, any> = root
 
-  if (root.type === 'contract') {
+  if (root.type === 'contract' && Array.isArray(root.actions)) {
     if (typeof root.name === 'string' && root.name.trim()) {
       contractName = root.name.trim().slice(0, 128)
     }
     const res = compileActionNode(root, root, outParts, 0)
     if (!res.ok) return makeCompileError(res.error || 'Compilation error')
   } else if (root.contract && typeof root.contract === 'object' && !Array.isArray(root.contract)) {
-    const keys = Object.keys(root.contract).filter(isSafeObjectKey)
-    if (keys.length === 0) {
-      return makeCompileError("No contracts defined in 'contract' section")
+    if (Array.isArray(root.contract.actions)) {
+      if (typeof root.contract.name === 'string' && root.contract.name.trim()) {
+        contractName = root.contract.name.trim().slice(0, 128)
+      } else if (typeof root.name === 'string' && root.name.trim()) {
+        contractName = root.name.trim().slice(0, 128)
+      }
+      const targetContract = { ...root.contract, type: 'contract', name: contractName }
+      const res = compileActionNode(targetContract, root, outParts, 0)
+      if (!res.ok) return makeCompileError(res.error || 'Compilation error')
+      normalizedContract = targetContract
+    } else {
+      const keys = Object.keys(root.contract).filter(isSafeObjectKey)
+      if (keys.length === 0) {
+        return makeCompileError("No contracts defined in 'contract' section")
+      }
+      let targetName = keys[0]!
+      if (
+        typeof root.active_contract === 'string' &&
+        isSafeObjectKey(root.active_contract) &&
+        Object.prototype.hasOwnProperty.call(root.contract, root.active_contract)
+      ) {
+        targetName = root.active_contract
+      }
+      contractName = targetName.slice(0, 128)
+      const targetContract = { ...root.contract[targetName], type: 'contract', name: contractName }
+      const res = compileActionNode(targetContract, root, outParts, 0)
+      if (!res.ok) return makeCompileError(res.error || 'Compilation error')
+      normalizedContract = targetContract
     }
-    let targetName = keys[0]!
-    if (
-      typeof root.active_contract === 'string' &&
-      isSafeObjectKey(root.active_contract) &&
-      Object.prototype.hasOwnProperty.call(root.contract, root.active_contract)
-    ) {
-      targetName = root.active_contract
-    }
-    contractName = targetName.slice(0, 128)
-    const targetContract = { ...root.contract[targetName], type: 'contract', name: contractName }
-    const res = compileActionNode(targetContract, root, outParts, 0)
-    if (!res.ok) return makeCompileError(res.error || 'Compilation error')
-    normalizedContract = targetContract
   } else {
     return makeCompileError("JSON must have 'type': 'contract' or a 'contract' section")
   }
@@ -1365,9 +1409,16 @@ export function compileMescal(
   // Decompile back to get normalized inline contract representation if symbol-table was used
   const decompiled = decompileMescal(scriptHex)
   if (decompiled.valid && decompiled.contract) {
+    const acts = decompiled.contract.actions
     normalizedContract = {
-      ...decompiled.contract,
-      name: contractName
+      type: 'contract',
+      name: contractName,
+      actions: acts,
+      contract: {
+        type: 'contract',
+        name: contractName,
+        actions: acts
+      }
     }
   }
 
@@ -1485,7 +1536,7 @@ function decompileRange(
     // <Nonce> <Challenge> <MinerPubKey> OP_DROP OP_DROP OP_DROP <LockTime> OP_CHECKLOCKTIMEVERIFY OP_DROP OP_DUP OP_HASH160 <PubKeyHash> OP_EQUALVERIFY OP_CHECKSIG
     if (
       i + 13 < endIdx &&
-      isScriptNumChunk(chunks[i]!) &&
+      (isScriptNumChunk(chunks[i]!) || Boolean(chunks[i]!.data)) &&
       (isScriptNumChunk(chunks[i + 1]!) || Boolean(chunks[i + 1]!.data)) &&
       isPubkeyChunk(chunks[i + 2]!) &&
       chunks[i + 3]!.opcode === OPCODES.OP_DROP &&
@@ -1500,27 +1551,32 @@ function decompileRange(
       chunks[i + 12]!.opcode === OPCODES.OP_EQUALVERIFY &&
       chunks[i + 13]!.opcode === OPCODES.OP_CHECKSIG
     ) {
-      const nonce = Number(chunkToBigInt(chunks[i]!))
+      const nonceChunk = chunks[i]!
+      const nonceHex =
+        nonceChunk.data && nonceChunk.data.length > 0
+          ? nonceChunk.data.toString('hex')
+          : serializeScriptNum(chunkToBigInt(nonceChunk)).toString('hex') || '00'
       const chChunk = chunks[i + 1]!
       const challenge =
-        chChunk.data && chChunk.data.length >= 8
+        chChunk.data && chChunk.data.length > 0
           ? chChunk.data.toString('hex')
-          : Number(chunkToBigInt(chChunk))
+          : serializeScriptNum(chunkToBigInt(chChunk)).toString('hex') || '00'
       const pubkey = chunks[i + 2]!.data!.toString('hex')
       const time = Number(chunkToBigInt(chunks[i + 6]!))
       const pkHash = chunks[i + 11]!.data!.toString('hex')
 
       outActions.push({
+        name: 'pow-miner',
         type: 'basic',
         role: 'pow-miner',
-        nonce,
+        nonce: nonceHex,
         challenge,
         pubkey,
         time,
         'pubkey-hash': pkHash,
         inputs: [
-          { name: 'nonce', type: 'int', value: nonce },
-          { name: 'challenge', type: typeof challenge === 'string' ? 'string' : 'int', value: challenge },
+          { name: 'nonce', type: 'string', value: nonceHex },
+          { name: 'challenge', type: 'string', value: challenge },
           { name: 'pubkey', type: 'pubkey', value: pubkey },
           { name: 'lock-time', type: 'int', value: time },
           { name: 'pubkey-hash', type: 'string', value: pkHash }
@@ -1550,6 +1606,7 @@ function decompileRange(
       const pkHash = chunks[i + 7]!.data!.toString('hex')
 
       outActions.push({
+        name: 'coin-lock-miner',
         type: 'basic',
         role: 'coin-lock-miner',
         pubkey,
@@ -1576,6 +1633,7 @@ function decompileRange(
     ) {
       const pkHash = chunks[i + 2]!.data!.toString('hex')
       outActions.push({
+        name: 'equalverify-checksig',
         type: 'basic',
         role: 'equalverify-checksig',
         'pubkey-hash': pkHash,
@@ -1594,6 +1652,7 @@ function decompileRange(
     ) {
       const h = chunks[i + 1]!.data!.toString('hex')
       outActions.push({
+        name: 'hash160',
         type: 'basic',
         role: 'hash160',
         hash: h,
@@ -1612,6 +1671,7 @@ function decompileRange(
     ) {
       const rawHex = chunks[i]!.data!.toString('hex')
       outActions.push({
+        name: 'hash160',
         type: 'basic',
         role: 'hash160',
         hash: rawHex,
@@ -1630,6 +1690,7 @@ function decompileRange(
     ) {
       const pk = chunks[i]!.data!.toString('hex')
       const actionObj: Record<string, any> = {
+        name: 'check-signature-verification',
         type: 'basic',
         role: 'check-signature-verification',
         pubkey: pk,
@@ -1666,6 +1727,7 @@ function decompileRange(
         const n = chunks[tempPos]!.opcode - OPCODES.OP_1 + 1
         if (n === pks.length && m <= n) {
           const msObj: Record<string, any> = {
+            name: 'multi-signature',
             type: 'basic',
             role: 'multi-signature',
             m,
@@ -1673,7 +1735,7 @@ function decompileRange(
             pubkeys: pks,
             inputs: [
               { name: 'm', type: 'int', value: m },
-              ...pks.map((pk, idx) => ({ name: `pubkey-${idx + 1}`, type: 'pubkey', value: pk })),
+              { name: 'Signatures', type: 'array', value: pks },
               { name: 'n', type: 'int', value: n }
             ]
           }
@@ -1696,6 +1758,7 @@ function decompileRange(
     ) {
       const tVal = Number(chunkToBigInt(chunks[i]!))
       outActions.push({
+        name: 'lock-time',
         type: 'basic',
         role: 'lock-time',
         time: tVal,
@@ -1748,6 +1811,7 @@ function decompileRange(
       posRef.idx++ // skip OP_ENDIF
 
       const condObj: Record<string, any> = {
+        name: 'if-condition',
         type: 'condition',
         role: 'if-condition',
         expressions,
@@ -1762,37 +1826,37 @@ function decompileRange(
 
     // 7. Single-opcode arithmetic / logic
     if (op === OPCODES.OP_ADD) {
-      outActions.push({ type: 'basic', role: 'add' })
+      outActions.push({ name: 'add', type: 'basic', role: 'add' })
       posRef.idx++
       continue
     }
     if (op === OPCODES.OP_SUB) {
-      outActions.push({ type: 'basic', role: 'sub' })
+      outActions.push({ name: 'sub', type: 'basic', role: 'sub' })
       posRef.idx++
       continue
     }
     if (op === OPCODES.OP_BOOLAND) {
-      outActions.push({ type: 'basic', role: 'bool-and' })
+      outActions.push({ name: 'bool-and', type: 'basic', role: 'bool-and' })
       posRef.idx++
       continue
     }
     if (op === OPCODES.OP_BOOLOR) {
-      outActions.push({ type: 'basic', role: 'bool-or' })
+      outActions.push({ name: 'bool-or', type: 'basic', role: 'bool-or' })
       posRef.idx++
       continue
     }
     if (op === OPCODES.OP_NUMEQUAL) {
-      outActions.push({ type: 'basic', role: 'num-equal' })
+      outActions.push({ name: 'num-equal', type: 'basic', role: 'num-equal' })
       posRef.idx++
       continue
     }
     if (op === OPCODES.OP_GREATERTHAN) {
-      outActions.push({ type: 'basic', role: 'greater-than' })
+      outActions.push({ name: 'greater-than', type: 'basic', role: 'greater-than' })
       posRef.idx++
       continue
     }
     if (op === OPCODES.OP_DROP) {
-      outActions.push({ type: 'basic', role: 'drop' })
+      outActions.push({ name: 'drop', type: 'basic', role: 'drop' })
       posRef.idx++
       continue
     }
@@ -1806,6 +1870,7 @@ function decompileRange(
     ) {
       const numVal = Number(chunkToBigInt(chunks[i]!))
       outActions.push({
+        name: 'number',
         type: 'basic',
         role: 'number',
         value: numVal,
@@ -1885,7 +1950,12 @@ export function decompileMescal(scriptHex: string): MescalDecompileResult {
   const contract = {
     type: 'contract',
     name: 'DecompiledContract',
-    actions
+    actions,
+    contract: {
+      type: 'contract',
+      name: 'DecompiledContract',
+      actions
+    }
   }
   const { summary, warnings } = analyzeMescalJson(contract)
 

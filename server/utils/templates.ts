@@ -1546,19 +1546,20 @@ export const MESCAL_TEMPLATES: MescalTemplateItem[] = [
       name: 'PoWDifficultyLock',
       actions: [
         {
+          name: 'pow-miner',
           type: 'basic',
           role: 'pow-miner',
-          nonce: 1024,
+          nonce: '0004',
           challenge: '00000000ffff0000',
           pubkey: DEMO_KEYS.alicePub,
           time: 250000,
           'pubkey-hash': DEMO_KEYS.aliceHash160,
           inputs: [
-            { name: 'nonce', type: 'number', value: 1024 },
+            { name: 'nonce', type: 'string', value: '0004' },
             { name: 'challenge', type: 'string', value: '00000000ffff0000' },
-            { name: 'public-key', type: 'pubkey', value: DEMO_KEYS.alicePub },
-            { name: 'lock-time', type: 'number', value: 250000 },
-            { name: 'pubkey-hash', type: 'hash160', value: DEMO_KEYS.aliceHash160 }
+            { name: 'pubkey', type: 'pubkey', value: DEMO_KEYS.alicePub },
+            { name: 'lock-time', type: 'int', value: 250000 },
+            { name: 'pubkey-hash', type: 'string', value: DEMO_KEYS.aliceHash160 }
           ]
         }
       ]
@@ -2038,7 +2039,15 @@ export function applyTemplateParams(
       }
     }
     case 'pow-lock-miner': {
-      const nonceVal = Number(p.nonce ?? 1024)
+      const rawNonce = p.nonce ?? 1024
+      let nonceHex = '0004'
+      if (typeof rawNonce === 'string' && /^[0-9a-fA-F]+$/.test(rawNonce.trim()) && rawNonce.trim().length % 2 === 0) {
+        nonceHex = rawNonce.trim().toLowerCase()
+      } else {
+        const num = Math.max(0, Math.trunc(Number(rawNonce) || 0))
+        const hex = num.toString(16)
+        nonceHex = hex.length % 2 === 0 ? hex : '0' + hex
+      }
       const challengeVal = String(p.challenge || '00000000ffff0000')
       const minerPk = String(p.minerPubkey || DEMO_KEYS.alicePub)
       const lockBlock = Number(p.unlockBlock || 250000)
@@ -2048,19 +2057,20 @@ export function applyTemplateParams(
         name: 'PoWDifficultyLock',
         actions: [
           {
+            name: 'pow-miner',
             type: 'basic',
             role: 'pow-miner',
-            nonce: nonceVal,
+            nonce: nonceHex,
             challenge: challengeVal,
             pubkey: minerPk,
             time: lockBlock,
             'pubkey-hash': pkHash,
             inputs: [
-              { name: 'nonce', type: 'number', value: nonceVal },
+              { name: 'nonce', type: 'string', value: nonceHex },
               { name: 'challenge', type: 'string', value: challengeVal },
-              { name: 'public-key', type: 'pubkey', value: minerPk },
-              { name: 'lock-time', type: 'number', value: lockBlock },
-              { name: 'pubkey-hash', type: 'hash160', value: pkHash }
+              { name: 'pubkey', type: 'pubkey', value: minerPk },
+              { name: 'lock-time', type: 'int', value: lockBlock },
+              { name: 'pubkey-hash', type: 'string', value: pkHash }
             ]
           }
         ]

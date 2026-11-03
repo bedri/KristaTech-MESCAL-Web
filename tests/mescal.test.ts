@@ -715,4 +715,71 @@ describe('10. C++ Core (kristatechd / kristatech-qt) ↔ Web Studio 5-Point Inte
     assert.ok(signed.signedRawTxHex.length > signed.unsignedRawTxHex.length)
     assert.equal(signed.computedTxid.length, 64)
   })
+
+  it('6. satisfies strict C++ CMescal::Compile requirements (root contract key, action name, Signatures array, hex nonce, and P2PKH equalverify-checksig)', () => {
+    const multiAndPow = compileMescal({
+      type: 'contract',
+      name: 'StrictCppCompatibilityTest',
+      actions: [
+        {
+          type: 'basic',
+          role: 'multi-signature',
+          m: 2,
+          n: 2,
+          pubkeys: [DEMO_KEYS.alicePub, DEMO_KEYS.bobPub]
+        },
+        { type: 'basic', role: 'drop' },
+        {
+          type: 'basic',
+          role: 'pow-miner',
+          nonce: 1024,
+          challenge: '00000000ffff0000',
+          pubkey: DEMO_KEYS.alicePub,
+          time: 250000,
+          'pubkey-hash': DEMO_KEYS.aliceHash160
+        }
+      ]
+    }, 'testnet')
+
+    assert.equal(multiAndPow.valid, true, multiAndPow.error)
+    // Root "contract" key must exist for C++ CMescal::Compile
+    assert.ok(multiAndPow.normalizedJson.contract && typeof multiAndPow.normalizedJson.contract === 'object')
+    assert.ok(Array.isArray(multiAndPow.normalizedJson.contract.actions))
+
+    // Every action must have a string "name" field
+    for (const act of multiAndPow.normalizedJson.actions) {
+      assert.equal(typeof act.name, 'string')
+      assert.ok(act.name.length > 0)
+    }
+
+    // multi-signature inputs must contain { name: "Signatures", type: "array", value: [...] }
+    const msAction = multiAndPow.normalizedJson.actions[0]
+    const sigArrInput = msAction.inputs.find((inp: any) => inp.name === 'Signatures' && inp.type === 'array')
+    assert.ok(sigArrInput)
+    assert.deepEqual(sigArrInput.value, [DEMO_KEYS.alicePub, DEMO_KEYS.bobPub])
+
+    // pow-miner inputs[0] ("nonce") must have a string hex value for C++ ParseHex(inputs[0]["value"].get_str())
+    const powAction = multiAndPow.normalizedJson.actions[2]
+    assert.equal(powAction.inputs[0].name, 'nonce')
+    assert.equal(typeof powAction.inputs[0].value, 'string')
+    assert.equal(isHex(powAction.inputs[0].value), true)
+
+    // C++ decompilemescal output with check-signature-verification + 20-byte pubkey-hash compiles to P2PKH and normalizes to equalverify-checksig
+    const cppDecompiledP2pkh = compileMescal({
+      contract: {
+        name: 'CppDecompiledP2PKH',
+        actions: [
+          {
+            name: 'p2pkh',
+            type: 'basic',
+            role: 'check-signature-verification',
+            inputs: [{ name: 'pubkey-hash', type: 'string', value: DEMO_KEYS.aliceHash160 }]
+          }
+        ]
+      }
+    }, 'testnet')
+    assert.equal(cppDecompiledP2pkh.valid, true, cppDecompiledP2pkh.error)
+    assert.equal(cppDecompiledP2pkh.normalizedJson.actions[0].role, 'equalverify-checksig')
+    assert.match(cppDecompiledP2pkh.asm, /^OP_DUP OP_HASH160 .+ OP_EQUALVERIFY OP_CHECKSIG$/)
+  })
 })
