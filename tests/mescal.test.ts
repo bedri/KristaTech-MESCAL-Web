@@ -7,6 +7,7 @@ import {
   taggedHash,
   base58CheckEncode,
   encodeBech32mAddress,
+  decodeBech32mAddress,
   isHex,
   isSafeObjectKey,
   isValidPubkeyHex,
@@ -92,6 +93,15 @@ describe('1. Cryptographic Primitives & Encoding', () => {
     assert.equal(trTest.scriptPubKey.slice(0, 4), '5120')
     assert.equal(trTest.scriptPubKey.length, 68)
     assert.equal(trTest.controlBlock.length, 66)
+
+    // Verify exact KristaTech C++ Core bech32.cpp:123 checksum constant (0x3fffffff) parity
+    const rpcTaprootAddr = 'kt1prx3mugqfes0zl55hrsedk7cywgueklj6w287pyxch20g62xtuegqt88smz'
+    const legacyBip350Addr = 'kt1prx3mugqfes0zl55hrsedk7cywgueklj6w287pyxch20g62xtuegqpygrp7'
+    const decodedRpc = decodeBech32mAddress(rpcTaprootAddr)
+    const decodedLegacy = decodeBech32mAddress(legacyBip350Addr)
+    assert.ok(decodedRpc && decodedRpc.program.length === 32)
+    assert.ok(decodedLegacy && decodedLegacy.program.equals(decodedRpc.program))
+    assert.equal(encodeBech32mAddress('kt', 1, decodedRpc.program), rpcTaprootAddr)
   })
 
   it('falls back safely when an invalid curve point is passed as internalPubkeyHex', () => {
