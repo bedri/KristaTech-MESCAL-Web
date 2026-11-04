@@ -192,17 +192,17 @@ function saveStore(data: StoreData) {
 
 export function getTrackedContracts(network?: NetworkType): TrackedMescalContract[] {
   const store = loadStore()
-  if (!network) return store.contracts
   return store.contracts.map((c) => {
-    if (c.network === network || !c.scriptHex) return c
+    if (!c.scriptHex) return c
+    const targetNet = network || c.network
     try {
       const scriptBuf = Buffer.from(c.scriptHex, 'hex')
       const internalKey = c.taproot?.internalPubkey || DEFAULT_TAPROOT_INTERNAL_KEY
       return {
         ...c,
-        network,
-        p2shAddress: computeP2shAddress(scriptBuf, network),
-        taproot: compileScriptToTaproot(scriptBuf, internalKey, network)
+        network: targetNet,
+        p2shAddress: computeP2shAddress(scriptBuf, targetNet),
+        taproot: compileScriptToTaproot(scriptBuf, internalKey, targetNet)
       }
     } catch {
       return c

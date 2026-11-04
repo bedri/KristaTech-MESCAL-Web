@@ -94,14 +94,14 @@ describe('1. Cryptographic Primitives & Encoding', () => {
     assert.equal(trTest.scriptPubKey.length, 68)
     assert.equal(trTest.controlBlock.length, 66)
 
-    // Verify exact KristaTech C++ Core bech32.cpp:123 checksum constant (0x3fffffff) parity
-    const rpcTaprootAddr = 'kt1prx3mugqfes0zl55hrsedk7cywgueklj6w287pyxch20g62xtuegqt88smz'
-    const legacyBip350Addr = 'kt1prx3mugqfes0zl55hrsedk7cywgueklj6w287pyxch20g62xtuegqpygrp7'
-    const decodedRpc = decodeBech32mAddress(rpcTaprootAddr)
-    const decodedLegacy = decodeBech32mAddress(legacyBip350Addr)
-    assert.ok(decodedRpc && decodedRpc.program.length === 32)
-    assert.ok(decodedLegacy && decodedLegacy.program.equals(decodedRpc.program))
-    assert.equal(encodeBech32mAddress('kt', 1, decodedRpc.program), rpcTaprootAddr)
+    // Verify exact KristaTech C++ Core bech32.cpp:123 BIP-350 checksum constant (0x2bc830a3) parity
+    const bip350TaprootAddr = 'kt1prx3mugqfes0zl55hrsedk7cywgueklj6w287pyxch20g62xtuegqpygrp7'
+    const legacyTaprootAddr = 'kt1prx3mugqfes0zl55hrsedk7cywgueklj6w287pyxch20g62xtuegqt88smz'
+    const decodedBip350 = decodeBech32mAddress(bip350TaprootAddr)
+    const decodedLegacy = decodeBech32mAddress(legacyTaprootAddr)
+    assert.ok(decodedBip350 && decodedBip350.program.length === 32)
+    assert.ok(decodedLegacy && decodedLegacy.program.equals(decodedBip350.program))
+    assert.equal(encodeBech32mAddress('kt', 1, decodedBip350.program), bip350TaprootAddr)
   })
 
   it('falls back safely when an invalid curve point is passed as internalPubkeyHex', () => {

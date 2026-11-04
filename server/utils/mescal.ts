@@ -290,10 +290,10 @@ export function base58CheckDecode(str: string): Buffer | null {
   return body
 }
 
-// Bech32m implementation for KristaTech P2TR addresses (matching src/bech32.cpp:123 Encoding::BECH32M = 0x3fffffff)
+// Bech32m implementation for KristaTech P2TR addresses (matching src/bech32.cpp:123 Encoding::BECH32M = 0x2bc830a3 BIP-350)
 const BECH32_CHARSET = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l'
-const BECH32M_CONST = 0x3fffffff
-const BIP350_BECH32M_CONST = 0x2bc830a3
+const BECH32M_CONST = 0x2bc830a3
+const LEGACY_BECH32M_CONST = 0x3fffffff
 
 function bech32Polymod(values: number[]): number {
   const GEN = [0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3]
@@ -361,7 +361,7 @@ export function decodeBech32mAddress(addr: string): { hrp: string; witnessVersio
     dataWords.push(idx)
   }
   const polymod = bech32Polymod([...bech32HrpExpand(hrp), ...dataWords])
-  if (polymod !== BECH32M_CONST && polymod !== BIP350_BECH32M_CONST && polymod !== 1) return null
+  if (polymod !== BECH32M_CONST && polymod !== LEGACY_BECH32M_CONST && polymod !== 1) return null
   const payloadWords = dataWords.slice(0, dataWords.length - 6)
   if (payloadWords.length < 1) return null
   const witnessVersion = payloadWords[0]!
