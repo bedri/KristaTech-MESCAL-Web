@@ -2688,11 +2688,11 @@ async function appendVisualBlock() {
     const pk = '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798'
     const pkh = '751e76e8199196d454941c45d1b3a323f1433bd6'
     newAct.pubkey = pk
-    newAct.time = 250000
+    newAct.time = 2900
     newAct['pubkey-hash'] = pkh
     newAct.inputs = [
       { name: 'public-key', type: 'pubkey', value: pk },
-      { name: 'lock-time', type: 'number', value: 250000 },
+      { name: 'lock-time', type: 'number', value: 2900 },
       { name: 'pubkey-hash', type: 'hash160', value: pkh }
     ]
   } else if (r === 'pow-miner') {
@@ -2701,13 +2701,13 @@ async function appendVisualBlock() {
     newAct.nonce = 1024
     newAct.challenge = '00000000ffff0000'
     newAct.pubkey = pk
-    newAct.time = 250000
+    newAct.time = 2900
     newAct['pubkey-hash'] = pkh
     newAct.inputs = [
       { name: 'nonce', type: 'number', value: 1024 },
       { name: 'challenge', type: 'string', value: '00000000ffff0000' },
       { name: 'public-key', type: 'pubkey', value: pk },
-      { name: 'lock-time', type: 'number', value: 250000 },
+      { name: 'lock-time', type: 'number', value: 2900 },
       { name: 'pubkey-hash', type: 'hash160', value: pkh }
     ]
   } else if (r === 'number') {

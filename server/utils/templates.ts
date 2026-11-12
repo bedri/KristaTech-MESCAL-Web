@@ -1456,7 +1456,7 @@ export const MESCAL_TEMPLATES: MescalTemplateItem[] = [
         labelTr: 'Teminat Kilit Açılış Bloğu / Zamanı (LockTime)',
         labelEn: 'Collateral Unlock Block / Time (LockTime)',
         type: 'locktime',
-        defaultValue: 250000
+        defaultValue: 2900
       },
       {
         key: 'pubkeyHash',
@@ -1474,11 +1474,11 @@ export const MESCAL_TEMPLATES: MescalTemplateItem[] = [
           type: 'basic',
           role: 'coin-lock-miner',
           pubkey: DEMO_KEYS.alicePub,
-          time: 250000,
+          time: 2900,
           'pubkey-hash': DEMO_KEYS.aliceHash160,
           inputs: [
             { name: 'public-key', type: 'pubkey', value: DEMO_KEYS.alicePub },
-            { name: 'lock-time', type: 'number', value: 250000 },
+            { name: 'lock-time', type: 'number', value: 2900 },
             { name: 'pubkey-hash', type: 'hash160', value: DEMO_KEYS.aliceHash160 }
           ]
         }
@@ -1531,7 +1531,7 @@ export const MESCAL_TEMPLATES: MescalTemplateItem[] = [
         labelTr: 'Teminat Kilit Açılış Bloğu / Zamanı (LockTime)',
         labelEn: 'Collateral Unlock Block / Time (LockTime)',
         type: 'locktime',
-        defaultValue: 250000
+        defaultValue: 2900
       },
       {
         key: 'pubkeyHash',
@@ -1552,13 +1552,13 @@ export const MESCAL_TEMPLATES: MescalTemplateItem[] = [
           nonce: '0004',
           challenge: '00000000ffff0000',
           pubkey: DEMO_KEYS.alicePub,
-          time: 250000,
+          time: 2900,
           'pubkey-hash': DEMO_KEYS.aliceHash160,
           inputs: [
             { name: 'nonce', type: 'string', value: '0004' },
             { name: 'challenge', type: 'string', value: '00000000ffff0000' },
             { name: 'pubkey', type: 'pubkey', value: DEMO_KEYS.alicePub },
-            { name: 'lock-time', type: 'int', value: 250000 },
+            { name: 'lock-time', type: 'int', value: 2900 },
             { name: 'pubkey-hash', type: 'string', value: DEMO_KEYS.aliceHash160 }
           ]
         }
@@ -2017,7 +2017,7 @@ export function applyTemplateParams(
       }
     case 'coin-lock-miner': {
       const minerPk = String(p.minerPubkey || DEMO_KEYS.alicePub)
-      const lockBlock = Number(p.unlockBlock || 250000)
+      const lockBlock = Number(p.unlockBlock || 2900)
       const pkHash = String(p.pubkeyHash || DEMO_KEYS.aliceHash160)
       return {
         type: 'contract',
@@ -2050,7 +2050,7 @@ export function applyTemplateParams(
       }
       const challengeVal = String(p.challenge || '00000000ffff0000')
       const minerPk = String(p.minerPubkey || DEMO_KEYS.alicePub)
-      const lockBlock = Number(p.unlockBlock || 250000)
+      const lockBlock = Number(p.unlockBlock || 2900)
       const pkHash = String(p.pubkeyHash || DEMO_KEYS.aliceHash160)
       return {
         type: 'contract',

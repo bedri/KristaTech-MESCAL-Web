@@ -103,15 +103,15 @@ function seedInitialContracts(): TrackedMescalContract[] {
     },
     {
       id: 'ctr-miner-collateral',
-      title: 'L-1 Madenci Teminat Kilidi (OP_COINLOCKMINER)',
+      title: 'L-1 Madenci Teminat Kilidi (TX_ADAM_COINLOCK)',
       templateId: 'coin-lock-miner',
       category: 'mining',
       network: 'testnet' as NetworkType,
       status: 'funded' as const,
       txid: '6e5d4c3b2a1f0e9d8c7b6a5f4e3d2c1b0a9f8e7d6c5b4a3f2e1d0c9b8a7f6e5d',
       vout: 0,
-      amountKrista: 10000,
-      notes: 'Blok 250.000’e kadar 10.000 KRISTA OP_COINLOCKMINER teminatı'
+      amountKrista: 250,
+      notes: 'Blok 2.900’e kadar 250 KRISTA TX_ADAM_COINLOCK teminatı'
     }
   ]
 
