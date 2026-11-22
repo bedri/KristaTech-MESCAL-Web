@@ -35,6 +35,8 @@ import {
 } from '../server/utils/mescal.ts'
 import {
   DEFAULT_KRISTA_RPC_PORTS,
+  KRISTA_CORE_SUBVERSION,
+  KRISTA_PROTOCOL_VERSION,
   getRpcConfig
 } from '../server/utils/rpc.ts'
 import {
@@ -671,10 +673,23 @@ describe('10. C++ Core (kristatechd / kristatech-qt) ↔ Web Studio 5-Point Inte
     assert.equal(condAction.true[0].role, 'check-signature-verification')
     assert.equal(condAction.true[0].verify, true)
 
-    // Re-compiling the decompiled C++ contract reproduces the exact same bytecode
-    const recompiled = compileMescal(decompiled.contract, 'testnet')
-    assert.equal(recompiled.valid, true, recompiled.error)
-    assert.equal(recompiled.scriptHex, rawCppScript)
+    // Re-compiling legacy cpp-push-hash160 inside if-condition is rejected under Core v1.5.9.0 inConditionExpr rules
+    const legacyRecompile = compileMescal(decompiled.contract, 'testnet')
+    assert.equal(legacyRecompile.valid, false)
+
+    // Standard HTLC expression (OP_HASH160 <20B> OP_EQUAL) round-trips identically
+    const htlcIfScript = Buffer.concat([
+      Buffer.from([OPCODES.OP_HASH160]),
+      pushData(Buffer.from(DEMO_KEYS.secretHash160, 'hex')),
+      Buffer.from([OPCODES.OP_EQUAL, OPCODES.OP_IF]),
+      pushData(pkBytes),
+      Buffer.from([OPCODES.OP_CHECKSIGVERIFY, OPCODES.OP_ENDIF])
+    ]).toString('hex')
+    const decompiledHtlc = decompileMescal(htlcIfScript)
+    assert.equal(decompiledHtlc.valid, true, decompiledHtlc.error)
+    const recompiledHtlc = compileMescal(decompiledHtlc.contract, 'testnet')
+    assert.equal(recompiledHtlc.valid, true, recompiledHtlc.error)
+    assert.equal(recompiledHtlc.scriptHex, htlcIfScript)
   })
 
   it('4. uses KristaTech Core default RPC ports (Mainnet: 23371, Testnet: 23375, Regtest: 23376)', () => {
@@ -807,5 +822,164 @@ describe('10. C++ Core (kristatechd / kristatech-qt) ↔ Web Studio 5-Point Inte
     assert.equal(htlcAndSig.normalizedJson.actions[0].inputs[0].name, 'hash160')
     assert.equal(htlcAndSig.normalizedJson.actions[0].inputs[0].type, 'hash160')
     assert.equal(htlcAndSig.normalizedJson.actions[2].verify, false)
+  })
+})
+
+describe('11. KristaTech Core v1.5.9.0 (Protocol 70983) Sync & Consensus Hardening', () => {
+  it('recognizes SEC-10 disabled legacy opcodes in ASM and rejects them during decompilation', () => {
+    // 0xc9 = OP_PUBLISH, 0xca = OP_RUN, 0xc4 = OP_MLOAD
+    assert.equal(scriptToAsm('51c9'), 'OP_1 OP_PUBLISH')
+    assert.equal(scriptToAsm('51ca'), 'OP_1 OP_RUN')
+    assert.equal(scriptToAsm('c4'), 'OP_MLOAD')
+
+    const decPublish = decompileMescal('51c9')
+    assert.equal(decPublish.valid, false)
+    assert.match(decPublish.error || '', /SEC-10/i)
+    assert.match(decPublish.error || '', /OP_PUBLISH/)
+  })
+
+  it('encodes pow-miner integer nonce as 4-byte uint32 LE and uses 32-byte challenge in templates', () => {
+    const res = compileMescal({
+      type: 'contract',
+      actions: [
+        {
+          type: 'basic',
+          role: 'pow-miner',
+          nonce: 1024,
+          challenge: '00000e861e53873b7022fd0b9acabb804bd9eb14b8efe9ab20fe94ff3d24ca90',
+          pubkey: DEMO_KEYS.alicePub,
+          time: 2900,
+          'pubkey-hash': DEMO_KEYS.aliceHash160
+        }
+      ]
+    })
+    assert.equal(res.valid, true, res.error)
+    // 1024 (0x400) as uint32 little-endian = 00040000 (4 bytes = 8 hex chars)
+    assert.equal(res.normalizedJson.actions[0].nonce, '00040000')
+    assert.equal(res.normalizedJson.actions[0].challenge.length, 64)
+
+    const tplPow = MESCAL_TEMPLATES.find(t => t.id === 'pow-lock-miner')
+    assert.ok(tplPow)
+    const tplJson = applyTemplateParams('pow-lock-miner', {})
+    const tplCompiled = compileMescal(tplJson, 'testnet')
+    assert.equal(tplCompiled.valid, true, tplCompiled.error)
+    assert.equal(tplCompiled.normalizedJson.actions[0].nonce, '00000000')
+    assert.equal(tplCompiled.normalizedJson.actions[0].challenge.length, 64)
+    assert.equal(tplCompiled.warnings.some(w => w.code === 'NO_SIG_IN_BRANCH'), false)
+    assert.equal(tplCompiled.warnings[0]?.code, 'AUDIT_PASSED')
+  })
+
+  it('audits v1.5.9.0 miner registration consensus rules (compressed pubkey, pubkey-hash match, block-height locktime, 4B nonce, 32B challenge)', () => {
+    const badMiner = analyzeMescalJson({
+      type: 'contract',
+      actions: [
+        {
+          type: 'basic',
+          role: 'pow-miner',
+          nonce: '0004',
+          challenge: '00000000ffff0000',
+          pubkey: DEMO_KEYS.alicePub,
+          time: 1800000000,
+          'pubkey-hash': DEMO_KEYS.secretHash160
+        },
+        {
+          type: 'basic',
+          role: 'coin-lock-miner',
+          pubkey: '04' + 'ab'.repeat(64),
+          time: 2900,
+          'pubkey-hash': DEMO_KEYS.aliceHash160
+        }
+      ]
+    })
+
+    const codes = badMiner.warnings.map(w => w.code)
+    assert.ok(codes.includes('POW_MINER_NONCE_SIZE'))
+    assert.ok(codes.includes('POW_MINER_CHALLENGE_SIZE'))
+    assert.ok(codes.includes('MINER_LOCKTIME_NOT_BLOCK_HEIGHT'))
+    assert.ok(codes.includes('MINER_PUBKEY_HASH_MISMATCH'))
+    assert.ok(codes.includes('MINER_UNCOMPRESSED_PUBKEY'))
+  })
+
+  it('tracks KRISTA v1.5.9.0 protocol version & removes fictional 0xb4/0xb5 opcode claims from guides', () => {
+    assert.equal(KRISTA_PROTOCOL_VERSION, 70983)
+    assert.equal(KRISTA_CORE_SUBVERSION, '/KristaTech Core:1.5.9/')
+
+    const guideJson = JSON.stringify(SERVICE_HOWTO_GUIDES)
+    assert.equal(guideJson.includes('OP_COINLOCKMINER'), false)
+    assert.equal(guideJson.includes('OP_POWMINER'), false)
+  })
+
+  it('compiles & decompiles standalone hash-equalverify (OP_HASH160 <20B> OP_EQUALVERIFY) without swallowing into OP_IF', () => {
+    const hashHex = DEMO_KEYS.secretHash160
+    const compiled = compileMescal({
+      type: 'contract',
+      actions: [
+        { type: 'basic', role: 'hash160', mode: 'hash-equalverify', hash: hashHex },
+        { type: 'basic', role: 'check-signature-verification', pubkey: DEMO_KEYS.alicePub }
+      ]
+    })
+    assert.equal(compiled.valid, true, compiled.error)
+    assert.ok(compiled.scriptHex.startsWith(`a914${hashHex}88`), compiled.scriptHex)
+
+    const dec = decompileMescal(compiled.scriptHex)
+    assert.equal(dec.valid, true, dec.error)
+    assert.equal(dec.contract.actions[0].role, 'hash160')
+    assert.equal(dec.contract.actions[0].mode, 'hash-equalverify')
+
+    // Following OP_IF must not absorb standalone hash-equalverify into expressions
+    const withIf = compileMescal({
+      type: 'contract',
+      actions: [
+        { type: 'basic', role: 'hash160', mode: 'hash-equalverify', hash: hashHex },
+        {
+          type: 'condition',
+          role: 'if-condition',
+          expressions: [{ type: 'basic', role: 'check-signature-verification', pubkey: DEMO_KEYS.alicePub, verify: false }],
+          true: [{ type: 'basic', role: 'number', value: 1 }],
+          false: [{ type: 'basic', role: 'check-signature-verification', pubkey: DEMO_KEYS.bobPub }]
+        }
+      ]
+    })
+    assert.equal(withIf.valid, true, withIf.error)
+    const decIf = decompileMescal(withIf.scriptHex)
+    assert.equal(decIf.valid, true, decIf.error)
+    assert.equal(decIf.contract.actions.length, 2)
+    assert.equal(decIf.contract.actions[0].mode, 'hash-equalverify')
+    assert.equal(decIf.contract.actions[1].expressions.length, 1)
+    assert.equal(decIf.contract.actions[1].expressions[0].role, 'check-signature-verification')
+  })
+
+  it('enforces inConditionExpr & strict 32-bit integer lock-time bounds matching Core v1.5.9.0 C++', () => {
+    // Disallow non-boolean roles or verify:true inside if-condition expressions
+    const invalidExprs: any[] = [
+      { type: 'basic', role: 'hash160', mode: 'hash-equalverify', hash: DEMO_KEYS.secretHash160 },
+      { type: 'basic', role: 'hash160', mode: 'cpp-push-hash160', hash: 'secret' },
+      { type: 'basic', role: 'check-signature-verification', pubkey: DEMO_KEYS.alicePub, verify: true },
+      { type: 'basic', role: 'lock-time', time: 100 },
+      { type: 'basic', role: 'drop' },
+      { type: 'basic', role: 'coin-lock-miner', pubkey: DEMO_KEYS.alicePub, time: 2900, 'pubkey-hash': DEMO_KEYS.aliceHash160 },
+      { type: 'basic', role: 'pow-miner', nonce: '00000000', challenge: '00'.repeat(32), pubkey: DEMO_KEYS.alicePub, time: 2900, 'pubkey-hash': DEMO_KEYS.aliceHash160 }
+    ]
+    for (const expr of invalidExprs) {
+      const res = compileMescal({
+        type: 'contract',
+        actions: [
+          {
+            type: 'condition',
+            role: 'if-condition',
+            expressions: [expr],
+            true: [{ type: 'basic', role: 'number', value: 1 }]
+          }
+        ]
+      })
+      assert.equal(res.valid, false, `Expected failure for inConditionExpr role ${expr.role} mode ${expr.mode}`)
+    }
+
+    // Strict integer 32-bit lock-time bounds
+    assert.equal(compileMescal({ type: 'contract', actions: [{ type: 'basic', role: 'lock-time', time: 100.5 }] }).valid, false)
+    assert.equal(compileMescal({ type: 'contract', actions: [{ type: 'basic', role: 'lock-time', time: -1 }] }).valid, false)
+    assert.equal(compileMescal({ type: 'contract', actions: [{ type: 'basic', role: 'lock-time', time: 4294967296 }] }).valid, false)
+    assert.equal(compileMescal({ type: 'contract', actions: [{ type: 'basic', role: 'lock-time', time: 0 }] }).valid, true)
+    assert.equal(compileMescal({ type: 'contract', actions: [{ type: 'basic', role: 'lock-time', time: 4294967295 }] }).valid, true)
   })
 })

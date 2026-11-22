@@ -569,7 +569,7 @@
                       v-else
                       class="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-[var(--bg-card)]/60 border border-[var(--border-card)] text-[11px] text-[var(--text-muted)]"
                     >
-                      <span class="truncate">
+                      <span class="leading-relaxed">
                         {{ locale === 'tr' ? field.helpTr : field.helpEn }}
                       </span>
                       <span class="font-mono text-[10px] opacity-75 shrink-0">
@@ -668,6 +668,8 @@
                           v-model="templateParamValues[field.key]"
                           @input="onTemplateParamChange"
                           type="number"
+                          min="0"
+                          max="4294967295"
                           required
                           :aria-describedby="`help-${field.key}`"
                           class="mescal-input w-full rounded-xl px-3.5 py-2 text-xs font-mono"
@@ -710,7 +712,7 @@
                     <option value="lock-time">lock-time (OP_CLTV)</option>
                     <option value="check-signature-verification">check-signature-verification (OP_CHECKSIG)</option>
                     <option value="equalverify-checksig">equalverify-checksig (P2PKH)</option>
-                    <option value="hash160">hash160 (OP_HASH160 OP_EQUAL)</option>
+                    <option value="hash160">hash160 (OP_HASH160 OP_EQUAL / OP_EQUALVERIFY)</option>
                     <option value="multi-signature">multi-signature (OP_CHECKMULTISIG)</option>
                     <option value="coin-lock-miner">coin-lock-miner (TX_ADAM_COINLOCK)</option>
                     <option value="pow-miner">pow-miner (TX_ADAM_POWLOCK)</option>
@@ -851,7 +853,7 @@
                     "
                     class="w-4 h-4 shrink-0"
                   />
-                  <span class="truncate">
+                  <span class="leading-relaxed">
                     {{
                       w.code === 'AUDIT_PASSED'
                         ? t('auditPassedMsg')
@@ -1535,6 +1537,7 @@
                       v-model.number="unlockForm.lockTime"
                       type="number"
                       min="0"
+                      max="4294967295"
                       class="mescal-input w-full rounded-xl px-3 py-1.5 text-xs font-mono tabular-nums"
                     />
                   </div>
@@ -1884,6 +1887,102 @@
                   </tr>
                 </tbody>
               </table>
+            </div>
+          </div>
+
+          <!-- KristaTech Core v1.5.9.0 (Protocol 70983) Consensus & Hardening Reference -->
+          <div class="krista-card p-5 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-card)] pb-2.5">
+              <h2 class="text-sm font-extrabold">
+                {{
+                  locale === 'tr'
+                    ? 'KristaTech Core v1.5.9.0 (Protokol 70983) L-1 Konsensüs & Ekonomi Referansı'
+                    : 'KristaTech Core v1.5.9.0 (Protocol 70983) L-1 Consensus & Tokenomics Reference'
+                }}
+              </h2>
+              <span class="px-2 py-0.5 rounded-lg text-[10px] font-mono font-bold bg-[#7695CD]/15 text-[#7695CD]">
+                Proto 70983 • BIP-350
+              </span>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+              <div class="krista-elevated p-3 space-y-1">
+                <div class="font-bold text-[#F5897C]">
+                  {{ locale === 'tr' ? 'Dual-Track Komite & Adil VRF (7+1+3)' : 'Dual-Track Committee & Fair VRF (7+1+3)' }}
+                </div>
+                <p class="text-[11px] text-[var(--text-muted)] leading-relaxed">
+                  {{
+                    locale === 'tr'
+                      ? 'KTDIP3: 7 Masternode (4.200 KRISTA) + 1 Coin-Lock (250 KRISTA) + 2 Fonlu 10 KRISTA PoW + Blok 2.500+ kalıcı 1 adet 0 KRISTA Open-Entry PoW. Adil VRF ağırlıkları: 4.200 : 250 : 10 (≥%75 MN tabanı).'
+                      : 'KTDIP3: 7 Masternodes (4,200 KRISTA) + 1 Coin-Lock (250 KRISTA) + 2 Funded 10 KRISTA PoW + 1 permanent Block 2,500+ 0 KRISTA Open-Entry PoW. Fair VRF weights: 4,200 : 250 : 10 (≥75% MN floor).'
+                  }}
+                </p>
+              </div>
+
+              <div class="krista-elevated p-3 space-y-1">
+                <div class="font-bold text-[#7695CD]">
+                  {{ locale === 'tr' ? 'Ekonomi & Eşit Model D (v1.5.9.0)' : 'Tokenomics & Equal Model D (v1.5.9.0)' }}
+                </div>
+                <p class="text-[11px] text-[var(--text-muted)] leading-relaxed">
+                  {{
+                    locale === 'tr'
+                      ? '210M tavan, 0 premine (%93 net + %7 Dev Fund). Model D: %35 Pasif MN / %40 Eşit Komite (%40/11) / %15 Üretici (%12 Staker [PoM 1.25x, PoL 3x, PoB 6x] + %3 Koord.) / %10 İmzacı LLMQ (3/5–8/15); boşlar %50 yakım + %50 Hazine.'
+                      : '210M cap, 0 premine (93% net + 7% Dev Fund). Model D: 35% Passive MN / 40% Equal Committee (40%/11) / 15% Producer (12% Staker [PoM 1.25x, PoL 3x, PoB 6x] + 3% Coord) / 10% Signer-Only LLMQ (3/5–8/15); unclaimed 50% burn + 50% Treasury.'
+                  }}
+                </p>
+              </div>
+
+              <div class="krista-elevated p-3 space-y-1">
+                <div class="font-bold text-emerald-400">
+                  {{ locale === 'tr' ? 'Madenci Kayıt Kuralları & HashX11KVS' : 'Miner Registration Rules & HashX11KVS' }}
+                </div>
+                <p class="text-[11px] text-[var(--text-muted)] leading-relaxed">
+                  {{
+                    locale === 'tr'
+                      ? '33-bayt sıkıştırılmış PubKey (= PubKeyHash), blok yüksekliği CLTV < 500M (+2880..+5760, 100-blok UTXO). PoW: 240-anahtar 15-bit HashX11KVS (Testnet 13-bit), 4B LE Nonce, 32B Challenge.'
+                      : '33B compressed PubKey (= PubKeyHash), block-height CLTV < 500M (+2880..+5760, 100-conf UTXO). PoW: 240-key 15-bit HashX11KVS (13b Testnet), 4B LE Nonce, 32B Challenge.'
+                  }}
+                </p>
+              </div>
+
+              <div class="krista-elevated p-3 space-y-1">
+                <div class="font-bold text-[#F5897C]">
+                  {{ locale === 'tr' ? 'SEC-10 Devre Dışı Legacy Opcode’lar' : 'SEC-10 Disabled Legacy Opcodes' }}
+                </div>
+                <p class="text-[11px] text-[var(--text-muted)] leading-relaxed">
+                  {{
+                    locale === 'tr'
+                      ? 'OP_MLOAD, OP_MSTORE, OP_SLOAD, OP_SSTORE, OP_PUBLISH, OP_RUN ve OP_UPDATE_STATUS kalıcı olarak kapalıdır (SCRIPT_ERR_DISABLED_OPCODE); 0xb4/0xb5 yalnızca OP_NOP5/OP_NOP6’dır.'
+                      : 'OP_MLOAD, OP_MSTORE, OP_SLOAD, OP_SSTORE, OP_PUBLISH, OP_RUN, OP_UPDATE_STATUS are permanently disabled (SCRIPT_ERR_DISABLED_OPCODE); 0xb4/0xb5 are OP_NOP5/OP_NOP6.'
+                  }}
+                </p>
+              </div>
+
+              <div class="krista-elevated p-3 space-y-1">
+                <div class="font-bold text-[#7695CD]">
+                  {{ locale === 'tr' ? 'Bech32m (BIP-350) & Taproot HRP' : 'Bech32m (BIP-350) & Taproot HRP' }}
+                </div>
+                <p class="text-[11px] text-[var(--text-muted)] leading-relaxed">
+                  {{
+                    locale === 'tr'
+                      ? 'SEC-11 ile BIP-350 checksum sabiti 0x2bc830a3 ile hizalıdır. Ağ önekleri: Mainnet kt1p..., Testnet tk1p..., Regtest ktrt1p...'
+                      : 'Aligned with BIP-350 checksum constant 0x2bc830a3 via SEC-11. Network HRPs: Mainnet kt1p..., Testnet tk1p..., Regtest ktrt1p...'
+                  }}
+                </p>
+              </div>
+
+              <div class="krista-elevated p-3 space-y-1">
+                <div class="font-bold text-amber-400">
+                  {{ locale === 'tr' ? 'OP_RETURN Limiti & Ücret Çarpanı' : 'OP_RETURN Relay Limit & Fee Rule' }}
+                </div>
+                <p class="text-[11px] text-[var(--text-muted)] leading-relaxed">
+                  {{
+                    locale === 'tr'
+                      ? 'MAX_OP_RETURN_RELAY = 1024 bayt ve yetkili MN keep-alive ping işlemleri dışındaki OP_RETURN çıktılarında 1000x anti-spam minRelayTxFee çarpanı uygulanır.'
+                      : 'MAX_OP_RETURN_RELAY = 1024 bytes with 1000x anti-spam minRelayTxFee multiplier for OP_RETURN outputs outside authenticated MN keep-alive pings.'
+                  }}
+                </p>
+              </div>
             </div>
           </div>
         </section>
@@ -2308,14 +2407,14 @@ const categoryFilters = [
 ]
 
 const opcodeDocs = [
-  { role: 'lock-time', params: 'inputs[lock-time] / time (uint32)', cscript: '<time> OP_CHECKLOCKTIMEVERIFY OP_DROP' },
-  { role: 'check-signature-verification', params: 'inputs[public-key] / pubkey (33/65B)', cscript: '<pubkey> OP_CHECKSIG / OP_CHECKSIGVERIFY' },
-  { role: 'equalverify-checksig', params: 'inputs[pubkey-hash] / pubkey-hash (20B)', cscript: 'OP_DUP OP_HASH160 <hash> OP_EQUALVERIFY OP_CHECKSIG' },
-  { role: 'multi-signature', params: 'inputs[m, n, public-key...] / m, n, pubkeys[]', cscript: '<m> <pk1>...<pkn> <n> OP_CHECKMULTISIG' },
-  { role: 'hash160', params: 'inputs[value] / hash (20B hex / preimage)', cscript: 'OP_HASH160 <hash> OP_EQUAL  |  <val> OP_HASH160' },
+  { role: 'lock-time', params: 'inputs[Lock-Until] / time (uint32; <500M blok, >=500M unix)', cscript: '<time> OP_CHECKLOCKTIMEVERIFY OP_DROP' },
+  { role: 'check-signature-verification', params: 'verify: false/true, inputs[Pubkey] / pubkey (33/65B)', cscript: '<pubkey> OP_CHECKSIG (verify:false) | OP_CHECKSIGVERIFY' },
+  { role: 'equalverify-checksig', params: 'inputs[PubkeyHash] / pubkey-hash (20B)', cscript: 'OP_DUP OP_HASH160 <hash> OP_EQUALVERIFY OP_CHECKSIG' },
+  { role: 'multi-signature', params: 'inputs[m, Signatures[], n] / m, n, pubkeys[]', cscript: '<m> <pk1>...<pkn> <n> OP_CHECKMULTISIG' },
+  { role: 'hash160', params: 'mode: htlc-equal | hash-equalverify | cpp-push-hash160, inputs[Hash160]', cscript: 'OP_HASH160 <hash> OP_EQUAL  |  OP_HASH160 <hash> OP_EQUALVERIFY  |  <val> OP_HASH160' },
   { role: 'if-condition', params: 'expressions[], true[], false[]', cscript: '[expr OP_BOOLAND] OP_IF <true> [OP_ELSE <false>] OP_ENDIF' },
-  { role: 'coin-lock-miner', params: 'inputs[public-key, lock-time, pubkey-hash]', cscript: '<MinerPK> OP_DROP <LockTime> OP_CLTV OP_DROP OP_DUP OP_HASH160 <PKH> OP_EQUALVERIFY OP_CHECKSIG' },
-  { role: 'pow-miner', params: 'inputs[nonce, challenge, public-key, lock-time, pubkey-hash]', cscript: '<Nonce> <Challenge> <MinerPK> 3xOP_DROP <LockTime> OP_CLTV OP_DROP P2PKH' },
+  { role: 'coin-lock-miner', params: '33B compressed PK, Lock-Until (<500M blk), 20B PKH', cscript: '<MinerPK(33B)> OP_DROP <LockBlk> OP_CLTV OP_DROP OP_DUP OP_HASH160 <PKH> OP_EQUALVERIFY OP_CHECKSIG' },
+  { role: 'pow-miner', params: '4B LE Nonce (8hex), 32B Challenge (64hex), 33B PK, <500M blk, 20B PKH', cscript: '<Nonce(4B)> <Challenge(32B)> <MinerPK(33B)> 3xOP_DROP <LockBlk> OP_CLTV OP_DROP P2PKH' },
   { role: 'number / add / sub', params: 'inputs[value] / value (int64)', cscript: '<value> / OP_ADD / OP_SUB / OP_NUMEQUAL / OP_GREATERTHAN' }
 ]
 
@@ -2698,14 +2797,15 @@ async function appendVisualBlock() {
   } else if (r === 'pow-miner') {
     const pk = '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798'
     const pkh = '751e76e8199196d454941c45d1b3a323f1433bd6'
-    newAct.nonce = 1024
-    newAct.challenge = '00000000ffff0000'
+    const challengeHash = '00000e861e53873b7022fd0b9acabb804bd9eb14b8efe9ab20fe94ff3d24ca90'
+    newAct.nonce = '00000000'
+    newAct.challenge = challengeHash
     newAct.pubkey = pk
     newAct.time = 2900
     newAct['pubkey-hash'] = pkh
     newAct.inputs = [
-      { name: 'nonce', type: 'number', value: 1024 },
-      { name: 'challenge', type: 'string', value: '00000000ffff0000' },
+      { name: 'nonce', type: 'string', value: '00000000' },
+      { name: 'challenge', type: 'string', value: challengeHash },
       { name: 'public-key', type: 'pubkey', value: pk },
       { name: 'lock-time', type: 'number', value: 2900 },
       { name: 'pubkey-hash', type: 'hash160', value: pkh }

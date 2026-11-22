@@ -71,8 +71,8 @@ export const TAB_QUICK_GUIDES: Record<string, TabQuickGuide> = {
         num: 1,
         titleTr: 'Şablon Seçin',
         titleEn: 'Pick a Template',
-        descTr: 'Sol menüdeki 22 hazır şablondan veya üstteki "Popüler Senaryolar" çubuğundan ihtiyacınıza uygun kontratı seçin.',
-        descEn: 'Select a contract from the 22 templates in the left sidebar or from the "Quick Start" bar at the top.'
+        descTr: 'Sol menüdeki 24 hazır şablondan veya üstteki "Popüler Senaryolar" çubuğundan ihtiyacınıza uygun kontratı seçin.',
+        descEn: 'Select a contract from the 24 templates in the left sidebar or from the "Quick Start" bar at the top.'
       },
       {
         num: 2,
@@ -516,39 +516,41 @@ export const SERVICE_HOWTO_GUIDES: ServiceHowToGuide[] = [
     id: 'guide-mining-opcodes',
     category: 'advanced',
     icon: 'i-lucide-pickaxe',
-    badgeTr: 'KristaTech L-1 Özel • 3 Dk',
-    badgeEn: 'KristaTech L-1 Native • 3 Min',
+    badgeTr: 'KristaTech v1.5.9.0 Dual-Track • 3 Dk',
+    badgeEn: 'KristaTech v1.5.9.0 Dual-Track • 3 Min',
     readTime: '3 dk',
-    titleTr: '8. KristaTech Özel L-1 Opcode’ları: OP_COINLOCKMINER ve OP_POWMINER Kullanımı',
-    titleEn: '8. KristaTech Native L-1 Opcodes: Using OP_COINLOCKMINER & OP_POWMINER',
-    summaryTr: 'KristaTech blokzincirine özgü madenci teminat kilidi (0xb4) ve iş kanıtı zorluk doğrulaması (0xb5) içeren kontratların oluşturulması.',
-    summaryEn: 'How to build contracts using KristaTech-specific miner coin-lock (0xb4) and proof-of-work difficulty verification (0xb5) opcodes.',
+    titleTr: '8. KristaTech Dual-Track Madencilik Kilitleri: TX_ADAM_COINLOCK ve TX_ADAM_POWLOCK',
+    titleEn: '8. KristaTech Dual-Track Miner Locks: TX_ADAM_COINLOCK & TX_ADAM_POWLOCK',
+    summaryTr: 'KRISTA v1.5.9.0 (UPGRADE_FAIRNESS & KTDIP3) Dual-Track ADAM konsensüsü (7 MN + 1 Coin-Lock + 2 Funded PoW + 1 Open PoW) için standart CScript tabanlı madenci kayıt kontratları.',
+    summaryEn: 'How to build standard CScript miner registration contracts compatible with KRISTA v1.5.9.0 (UPGRADE_FAIRNESS & KTDIP3) Dual-Track ADAM consensus (7 MN + 1 Coin-Lock + 2 Funded PoW + 1 Open PoW).',
     targetTab: 'builder',
     targetBuilderMode: 'wizard',
     targetTemplateId: 'coin-lock-miner',
-    actionLabelTr: 'Madenci Staking Şablonunu Aç',
-    actionLabelEn: 'Open Miner Staking Template',
+    actionLabelTr: 'Madenci Teminat Şablonunu Aç',
+    actionLabelEn: 'Open Miner Collateral Template',
     steps: [
       {
         stepNumber: 1,
         titleTr: 'Madencilik & Konsensüs Kategorisini Seçin',
         titleEn: 'Select the Mining & Consensus Category',
-        descTr: 'Kontrat Oluşturucu sol menüsünde kategori filtresinden "Madencilik & Konsensüs" seçeneğini seçin. Burada "Coin-Lock Madenci Teminat Kasası", "PoW Madenci Zorluk Ödül Havuzu" ve "Hibrit PoW + Coin-Lock" şablonları yer alır.',
-        descEn: 'In the Builder left sidebar, filter by "Mining & Consensus" to access the Coin-Lock Miner Staking, PoW Miner Bounty, and Hybrid PoW + Coin-Lock templates.'
+        descTr: 'Kontrat Oluşturucu sol menüsünden "Madencilik & Konsensüs Kilitleri" kategorisini seçin. Burada "TX_ADAM_COINLOCK (250 KRISTA)" ve "TX_ADAM_POWLOCK (HashX11KVS • 10 KRISTA Funded / 0 KRISTA Zero-Coin)" şablonları yer alır.',
+        descEn: 'Filter by "Mining & Consensus Locks" in the Builder left sidebar to access "TX_ADAM_COINLOCK (250 KRISTA)" and "TX_ADAM_POWLOCK (HashX11KVS • 10 KRISTA Funded / 0 KRISTA Zero-Coin)" templates.'
       },
       {
         stepNumber: 2,
-        titleTr: 'Teminat Miktarı (amount) ve PoW Zorluk Bitini (1..256) Belirleyin',
-        titleEn: 'Set Locked Amount & PoW Difficulty Bits (1..256)',
-        descTr: 'coin-lock-miner rolü için kilitlenecek minimum miktarı (int64 > 0), pow-miner rolü için ise gereken zorluk derecesini (1 ile 256 bit arası) girin.',
-        descEn: 'Enter the required locked amount (int64 > 0) for coin-lock-miner and the difficulty bits (1..256) for pow-miner.'
+        titleTr: '33-Bayt Sıkıştırılmış Anahtar, Blok Yüksekliği CLTV ve PoW Kanıtını Ayarlayın',
+        titleEn: 'Set 33-Byte Compressed PubKey, Block-Height CLTV & PoW Proof',
+        descTr: 'Her iki şablonda da 33-bayt sıkıştırılmış açık anahtar, buna eşit PubKeyHash ve blok yüksekliği tabanlı (< 500.000.000, +2880..+5760 blok) CLTV kilidi girin. pow-miner için ek olarak 4-bayt uint32 LE Nonce (8 hex) ve 32-bayt blok hash Challenge (64 hex) sağlayın.',
+        descEn: 'Both tracks require a 33-byte compressed PubKey, matching PubKeyHash, and block-height CLTV (< 500,000,000, +2880..+5760 blocks). pow-miner also requires an exact 4-byte uint32 LE Nonce (8 hex chars) and 32-byte block hash Challenge (64 hex chars).'
       }
     ],
     notesTr: [
-      'OP_COINLOCKMINER (0xb4) ve OP_POWMINER (0xb5), KristaTech C++ çekirdeğinde doğrudan Layer-1 seviyesinde desteklenen özel konsensüs opcode’larıdır.'
+      'KRISTA v1.5.9.0 (Protokol 70983, KTDIP3) 0xb4/0xb5 özel opcode kullanmaz (bunlar OP_NOP5/OP_NOP6’dır); coin-lock-miner ve pow-miner standart <PubKey> OP_DROP / 3xOP_DROP + CLTV + P2PKH dizisine derlenir.',
+      'Dual-Track komite kotaları: 7 Masternode (4.200 KRISTA) + 1 Coin-Lock (250 KRISTA, 100-blok olgunluk) + 2 Fonlu 10 KRISTA PoW-Lock + Blok 2.500+ kalıcı 1 Open-Entry PoW (0 KRISTA, 240-anahtar 15-bit HashX11KVS); Adil VRF koordinatör ağırlıkları 4.200 : 250 : 10 (≥%75 MN tabanı); net havuz %93 (Model D: %35 Pasif MN / %40 Eşit Komite [%40/11] / %15 Üretici [%12+%3] / %10 İmzacı LLMQ) + %7 Dev Fund.'
     ],
     notesEn: [
-      'OP_COINLOCKMINER (0xb4) and OP_POWMINER (0xb5) are native Layer-1 consensus opcodes built directly into the KristaTech C++ core.'
+      'KRISTA v1.5.9.0 (Protocol 70983, KTDIP3) does NOT use custom 0xb4/0xb5 opcodes (those are OP_NOP5/OP_NOP6); coin-lock-miner and pow-miner compile to standard <PubKey> OP_DROP / 3xOP_DROP + CLTV + P2PKH CScripts.',
+      'Dual-Track committee quotas: 7 Masternodes (4,200 KRISTA) + 1 Coin-Lock (250 KRISTA, 100-conf inputs) + 2 Funded 10 KRISTA PoW-Lock + 1 permanent Block 2,500+ Open-Entry PoW (0 KRISTA, 240-key 15-bit HashX11KVS); Fair VRF weights 4,200 : 250 : 10 (≥75% MN floor); 93% net pool (Model D: 35% Passive MN / 40% Equal Committee [40%/11] / 15% Producer [12%+3%] / 10% Signer-Only LLMQ) + 7% Dev Fund.'
     ]
   }
 ]

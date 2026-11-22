@@ -126,8 +126,18 @@ const OPCODE_NAMES: Record<number, string> = {
   0xb6: 'OP_NOP7',
   0xb7: 'OP_NOP8',
   0xb8: 'OP_NOP9',
-  0xb9: 'OP_NOP10'
+  0xb9: 'OP_NOP10',
+  // Disabled legacy opcodes (KRISTA SEC-10: permanently deactivated with SCRIPT_ERR_DISABLED_OPCODE)
+  0xc4: 'OP_MLOAD',
+  0xc5: 'OP_MSTORE',
+  0xc7: 'OP_SLOAD',
+  0xc8: 'OP_SSTORE',
+  0xc9: 'OP_PUBLISH',
+  0xca: 'OP_RUN',
+  0xcb: 'OP_UPDATE_STATUS'
 }
+
+const DISABLED_SEC10_OPCODES = new Set<number>([0xc4, 0xc5, 0xc7, 0xc8, 0xc9, 0xca, 0xcb])
 
 export function sha256(buf: Buffer): Buffer {
   return crypto.createHash('sha256').update(buf).digest()
@@ -190,6 +200,10 @@ export function isValidPubkeyHex(pk: unknown): pk is string {
     return lower.startsWith('04')
   }
   return false
+}
+
+export function isValidCompressedPubkeyHex(pk: unknown): pk is string {
+  return isValidPubkeyHex(pk) && pk.length === 66
 }
 
 export function isValidTxid(txid: unknown): txid is string {
@@ -505,7 +519,7 @@ export function scriptToAsm(scriptHex: string): string {
 }
 
 function getIntFromVal(val: any): bigint | null {
-  if (typeof val === 'number' && Number.isFinite(val)) return BigInt(Math.trunc(val))
+  if (typeof val === 'number' && Number.isInteger(val)) return BigInt(val)
   if (typeof val === 'bigint') return val
   if (typeof val === 'string' && /^-?\d+$/.test(val.trim())) {
     try {
@@ -695,7 +709,11 @@ export function extractBasicParams(basicObj: Record<string, any>): Record<string
   return { ...basicObj }
 }
 
-function compileBasicObj(basicObj: Record<string, any>, outParts: Buffer[]): { ok: boolean; error?: string } {
+function compileBasicObj(
+  basicObj: Record<string, any>,
+  outParts: Buffer[],
+  inConditionExpr: boolean = false
+): { ok: boolean; error?: string } {
   if (!basicObj || typeof basicObj !== 'object' || typeof basicObj.role !== 'string') {
     return { ok: false, error: "Basic object missing 'role'" }
   }
@@ -707,11 +725,24 @@ function compileBasicObj(basicObj: Record<string, any>, outParts: Buffer[]): { o
     if (typeof rawVal !== 'string' || !rawVal.trim()) {
       return { ok: false, error: 'Invalid hash160 value (must be 40 hex chars / 20 bytes)' }
     }
+    if (inConditionExpr && (params.mode === 'hash-equalverify' || params.mode === 'cpp-push-hash160')) {
+      return {
+        ok: false,
+        error: 'hash160 inside if-condition expressions must use htlc-equal mode (OP_HASH160 <hash20> OP_EQUAL)'
+      }
+    }
     if (params.mode === 'cpp-push-hash160') {
       // C++ mescal.cpp legacy pattern: <val> OP_HASH160
       const dataBuf = isHex(rawVal) ? Buffer.from(rawVal, 'hex') : Buffer.from(rawVal, 'utf8')
       outParts.push(pushData(dataBuf))
       outParts.push(Buffer.from([OPCODES.OP_HASH160]))
+    } else if (params.mode === 'hash-equalverify') {
+      if (!isHex(rawVal) || rawVal.length !== 40) {
+        return { ok: false, error: 'Invalid hash160 value (must be 40 hex chars / 20 bytes)' }
+      }
+      outParts.push(Buffer.from([OPCODES.OP_HASH160]))
+      outParts.push(pushData(Buffer.from(rawVal, 'hex')))
+      outParts.push(Buffer.from([OPCODES.OP_EQUALVERIFY]))
     } else {
       if (!isHex(rawVal) || rawVal.length !== 40) {
         return { ok: false, error: 'Invalid hash160 value (must be 40 hex chars / 20 bytes)' }
@@ -733,11 +764,17 @@ function compileBasicObj(basicObj: Record<string, any>, outParts: Buffer[]): { o
       outParts.push(pushData(Buffer.from(candidateHash, 'hex')))
       outParts.push(Buffer.from([OPCODES.OP_EQUALVERIFY, OPCODES.OP_CHECKSIG]))
     } else {
+      if (inConditionExpr && params.verify === true) {
+        return {
+          ok: false,
+          error: 'check-signature-verification inside if-condition expressions cannot set verify=true'
+        }
+      }
       if (!isValidPubkeyHex(params.pubkey)) {
         return { ok: false, error: 'Invalid pubkey value (must be 66 hex chars starting with 02/03 or 130 hex chars starting with 04)' }
       }
       outParts.push(pushData(Buffer.from(params.pubkey, 'hex')))
-      outParts.push(Buffer.from([params.verify ? OPCODES.OP_CHECKSIGVERIFY : OPCODES.OP_CHECKSIG]))
+      outParts.push(Buffer.from([params.verify && !inConditionExpr ? OPCODES.OP_CHECKSIGVERIFY : OPCODES.OP_CHECKSIG]))
     }
   } else if (role === 'equalverify-checksig') {
     const pkHash = params['pubkey-hash']
@@ -774,6 +811,9 @@ function compileBasicObj(basicObj: Record<string, any>, outParts: Buffer[]): { o
     outParts.push(pushInt64(n))
     outParts.push(Buffer.from([params.verify ? OPCODES.OP_CHECKMULTISIGVERIFY : OPCODES.OP_CHECKMULTISIG]))
   } else if (role === 'lock-time') {
+    if (inConditionExpr) {
+      return { ok: false, error: 'lock-time cannot be used inside an if-condition expression' }
+    }
     const lockTime = getIntFromVal(params.time)
     if (lockTime === null || lockTime < 0n || lockTime > MAX_UINT32) {
       return { ok: false, error: 'Invalid time in lock-time (must be integer between 0 and 4294967295)' }
@@ -793,8 +833,14 @@ function compileBasicObj(basicObj: Record<string, any>, outParts: Buffer[]): { o
   } else if (role === 'greater-than') {
     outParts.push(Buffer.from([OPCODES.OP_GREATERTHAN]))
   } else if (role === 'drop') {
+    if (inConditionExpr) {
+      return { ok: false, error: 'drop cannot be used inside an if-condition expression' }
+    }
     outParts.push(Buffer.from([OPCODES.OP_DROP]))
   } else if (role === 'coin-lock-miner') {
+    if (inConditionExpr) {
+      return { ok: false, error: 'coin-lock-miner cannot be used inside an if-condition expression' }
+    }
     // Real KristaTech Core TX_ADAM_COINLOCK script:
     // <MinerPubKey> OP_DROP <LockTime> OP_CHECKLOCKTIMEVERIFY OP_DROP OP_DUP OP_HASH160 <PubKeyHash> OP_EQUALVERIFY OP_CHECKSIG
     if (!isValidPubkeyHex(params.pubkey)) {
@@ -816,20 +862,24 @@ function compileBasicObj(basicObj: Record<string, any>, outParts: Buffer[]): { o
     outParts.push(pushData(Buffer.from(pkHash, 'hex')))
     outParts.push(Buffer.from([OPCODES.OP_EQUALVERIFY, OPCODES.OP_CHECKSIG]))
   } else if (role === 'pow-miner') {
-    // Real KristaTech Core TX_ADAM_POWLOCK script:
-    // <Nonce> <Challenge> <MinerPubKey> OP_DROP OP_DROP OP_DROP <LockTime> OP_CHECKLOCKTIMEVERIFY OP_DROP OP_DUP OP_HASH160 <PubKeyHash> OP_EQUALVERIFY OP_CHECKSIG
+    if (inConditionExpr) {
+      return { ok: false, error: 'pow-miner cannot be used inside an if-condition expression' }
+    }
+    // Real KristaTech Core TX_ADAM_POWLOCK script (KRISTA v1.5.9.0):
+    // <Nonce(4B LE)> <Challenge(32B)> <MinerPubKey(33B)> OP_DROP OP_DROP OP_DROP <LockTime> OP_CHECKLOCKTIMEVERIFY OP_DROP OP_DUP OP_HASH160 <PubKeyHash(20B)> OP_EQUALVERIFY OP_CHECKSIG
     let noncePush: Buffer | null = null
     if (typeof params.nonce === 'string' && isHex(params.nonce) && params.nonce.length >= 2) {
       noncePush = pushData(Buffer.from(params.nonce, 'hex'))
     } else {
       const nonceVal = getIntFromVal(params.nonce)
-      if (nonceVal !== null && nonceVal >= 0n && nonceVal <= MAX_INT64) {
-        const numBytes = nonceVal === 0n ? Buffer.from([0x00]) : serializeScriptNum(nonceVal)
-        noncePush = pushData(numBytes)
+      if (nonceVal !== null && nonceVal >= 0n && nonceVal <= MAX_UINT32) {
+        const le4 = Buffer.alloc(4)
+        le4.writeUInt32LE(Number(nonceVal), 0)
+        noncePush = pushData(le4)
       }
     }
     if (!noncePush) {
-      return { ok: false, error: 'Invalid nonce in pow-miner (must be hex string or non-negative 64-bit integer)' }
+      return { ok: false, error: 'Invalid nonce in pow-miner (must be hex string or uint32 integer 0..4294967295)' }
     }
     const challengeRaw = params.challenge
     let challengePush: Buffer | null = null
@@ -875,7 +925,8 @@ function compileActionNode(
   node: any,
   root: any,
   outParts: Buffer[],
-  depth: number
+  depth: number,
+  inConditionExpr: boolean = false
 ): { ok: boolean; error?: string } {
   if (depth > 32) {
     return { ok: false, error: 'Maximum recursion depth (32) exceeded' }
@@ -927,14 +978,14 @@ function compileActionNode(
 
   const type = resolved.type
   if (type === 'basic') {
-    return compileBasicObj(resolved, outParts)
+    return compileBasicObj(resolved, outParts, inConditionExpr)
   } else if (type === 'condition') {
     if (resolved.role !== 'if-condition') {
       return { ok: false, error: 'Unsupported condition role (expected if-condition)' }
     }
     if (Array.isArray(resolved.expressions) && resolved.expressions.length > 0) {
       for (let i = 0; i < resolved.expressions.length; i++) {
-        const res = compileActionNode(resolved.expressions[i], root, outParts, depth + 1)
+        const res = compileActionNode(resolved.expressions[i], root, outParts, depth + 1, true)
         if (!res.ok) return res
         if (i > 0) {
           outParts.push(Buffer.from([OPCODES.OP_BOOLAND]))
@@ -946,13 +997,13 @@ function compileActionNode(
       return { ok: false, error: "Condition missing 'true' array" }
     }
     for (const item of resolved.true) {
-      const res = compileActionNode(item, root, outParts, depth + 1)
+      const res = compileActionNode(item, root, outParts, depth + 1, false)
       if (!res.ok) return res
     }
     if (Array.isArray(resolved.false) && resolved.false.length > 0) {
       outParts.push(Buffer.from([OPCODES.OP_ELSE]))
       for (const item of resolved.false) {
-        const res = compileActionNode(item, root, outParts, depth + 1)
+        const res = compileActionNode(item, root, outParts, depth + 1, false)
         if (!res.ok) return res
       }
     }
@@ -963,7 +1014,7 @@ function compileActionNode(
       return { ok: false, error: "Contract missing 'actions' array" }
     }
     for (const item of resolved.actions) {
-      const res = compileActionNode(item, root, outParts, depth + 1)
+      const res = compileActionNode(item, root, outParts, depth + 1, inConditionExpr)
       if (!res.ok) return res
     }
     return { ok: true }
@@ -1017,7 +1068,7 @@ export interface ContractBranchInfo {
   pubkeys: string[]
   pubkeyHashes: string[]
   requiresCoinLockMiner?: string
-  requiresPowMiner?: number
+  requiresPowMiner?: string | number
 }
 
 export interface ContractAnalysisSummary {
@@ -1052,6 +1103,61 @@ export function analyzeMescalJson(contractObj: Record<string, any>): {
   let hasMinerLock = false
   const branches: ContractBranchInfo[] = []
   const warnings: SecurityWarning[] = []
+
+  function auditMinerRegistration(roleName: 'coin-lock-miner' | 'pow-miner', params: Record<string, any>, pathLabel: string) {
+    const txLabel = roleName === 'coin-lock-miner' ? 'TX_ADAM_COINLOCK' : 'TX_ADAM_POWLOCK'
+    const pk = String(params.pubkey || '')
+    const pkh = String(params['pubkey-hash'] || '')
+    const t = Number(params.time || 0)
+
+    if (isValidPubkeyHex(pk) && !isValidCompressedPubkeyHex(pk)) {
+      warnings.push({
+        severity: 'critical',
+        code: 'MINER_UNCOMPRESSED_PUBKEY',
+        messageTr: `${pathLabel} dalındaki ${txLabel} kaydında sıkıştırılmamış (65-bayt) açık anahtar kullanılmış. KristaTech Core v1.5.9.0 yalnızca 33-bayt sıkıştırılmış açık anahtar (02/03...) kabul eder.`,
+        messageEn: `Branch ${pathLabel} uses an uncompressed (65-byte) public key in ${txLabel}. KristaTech Core v1.5.9.0 strictly requires a 33-byte compressed public key (02/03...).`
+      })
+    }
+    if (isValidCompressedPubkeyHex(pk) && isHex(pkh) && pkh.length === 40) {
+      const expectedPkh = hash160(Buffer.from(pk, 'hex')).toString('hex')
+      if (expectedPkh !== pkh.toLowerCase()) {
+        warnings.push({
+          severity: 'critical',
+          code: 'MINER_PUBKEY_HASH_MISMATCH',
+          messageTr: `${pathLabel} dalındaki ${txLabel} açık anahtarı ile pubkey-hash değeri eşleşmiyor (pubkey.GetID() != pubkeyHash). Düğüm madenci kaydını reddedecektir.`,
+          messageEn: `Branch ${pathLabel} ${txLabel} pubkey does not match pubkey-hash (pubkey.GetID() != pubkeyHash). Live nodes will reject this miner registration.`
+        })
+      }
+    }
+    if (t >= 500_000_000) {
+      warnings.push({
+        severity: 'warning',
+        code: 'MINER_LOCKTIME_NOT_BLOCK_HEIGHT',
+        messageTr: `${pathLabel} dalındaki ${txLabel} için UNIX zaman damgası (${t}) girilmiş. KristaTech v1.5.9.0 madenci kilitlerinde yalnızca < 500.000.000 blok yüksekliği (örn. +2900 blok) kabul edilir.`,
+        messageEn: `Branch ${pathLabel} uses a UNIX timestamp (${t}) in ${txLabel}. KristaTech v1.5.9.0 requires a block-height locktime < 500,000,000 (e.g. nextHeight + 2900).`
+      })
+    }
+    if (roleName === 'pow-miner') {
+      const nonceRaw = params.nonce
+      if (typeof nonceRaw === 'string' && (!isHex(nonceRaw) || nonceRaw.length !== 8)) {
+        warnings.push({
+          severity: 'warning',
+          code: 'POW_MINER_NONCE_SIZE',
+          messageTr: `${pathLabel} dalındaki TX_ADAM_POWLOCK nonce alanı tam 4 bayt (8 hex karakter, uint32 LE) olmalıdır (ör. "00000000").`,
+          messageEn: `Branch ${pathLabel} TX_ADAM_POWLOCK nonce should be an exact 4-byte (8 hex chars, uint32 LE) value (e.g. "00000000").`
+        })
+      }
+      const chRaw = params.challenge
+      if (typeof chRaw !== 'string' || !isHex(chRaw) || chRaw.length !== 64) {
+        warnings.push({
+          severity: 'warning',
+          code: 'POW_MINER_CHALLENGE_SIZE',
+          messageTr: `${pathLabel} dalındaki TX_ADAM_POWLOCK challenge alanı tam 32 baytlık blok hash (64 hex karakter, <= 100 blok taze) olmalıdır.`,
+          messageEn: `Branch ${pathLabel} TX_ADAM_POWLOCK challenge must be an exact 32-byte block hash (64 hex chars, <= 100 blocks old) to pass MatchPoWLockRegistration.`
+        })
+      }
+    }
+  }
 
   function inspectActionList(actions: any[], pathLabel: string) {
     const branchInfo: ContractBranchInfo = {
@@ -1129,7 +1235,7 @@ export function analyzeMescalJson(contractObj: Record<string, any>): {
               messageEn: `Duplicate public keys detected in multi-signature on branch ${pathLabel}. A single key holder could sign multiple times to bypass the multi-party threshold.`
             })
           }
-        } else if (r === 'coin-lock-miner') {
+        } else if (r === 'coin-lock-miner' || r === 'pow-miner') {
           hasMinerLock = true
           hasTimeLock = true
           seenTerminalSig = true
@@ -1142,7 +1248,15 @@ export function analyzeMescalJson(contractObj: Record<string, any>): {
           branchInfo.lockTimeType = mode
           branchInfo.requiresSignatures += 1
           branchInfo.totalSigners += 1
-          branchInfo.requiresCoinLockMiner = String(params.pubkey || '')
+          if (r === 'coin-lock-miner') {
+            branchInfo.requiresCoinLockMiner = String(params.pubkey || '')
+          } else {
+            const rawNonce = params.nonce
+            branchInfo.requiresPowMiner =
+              rawNonce !== undefined && rawNonce !== null && String(rawNonce).trim() !== ''
+                ? String(rawNonce)
+                : '00000000'
+          }
           if (params.pubkey) {
             singleSigPubkeys.push(params.pubkey)
             branchInfo.pubkeys.push(params.pubkey)
@@ -1151,28 +1265,7 @@ export function analyzeMescalJson(contractObj: Record<string, any>): {
             pubkeyHashes.push(params['pubkey-hash'])
             branchInfo.pubkeyHashes.push(params['pubkey-hash'])
           }
-        } else if (r === 'pow-miner') {
-          hasMinerLock = true
-          hasTimeLock = true
-          seenTerminalSig = true
-          const t = Number(params.time || 0)
-          const mode = t < 500_000_000 ? 'block' : 'timestamp'
-          if (t > 0 && !lockTimes.some(lt => lt.value === t && lt.mode === mode)) {
-            lockTimes.push({ value: t, mode })
-          }
-          branchInfo.requiresLockTime = t
-          branchInfo.lockTimeType = mode
-          branchInfo.requiresSignatures += 1
-          branchInfo.totalSigners += 1
-          branchInfo.requiresPowMiner = Number(params.nonce || 1)
-          if (params.pubkey) {
-            singleSigPubkeys.push(params.pubkey)
-            branchInfo.pubkeys.push(params.pubkey)
-          }
-          if (params['pubkey-hash']) {
-            pubkeyHashes.push(params['pubkey-hash'])
-            branchInfo.pubkeyHashes.push(params['pubkey-hash'])
-          }
+          auditMinerRegistration(r, params, pathLabel)
         }
       } else if (act.type === 'condition' && act.role === 'if-condition') {
         hasConditionalBranches = true
@@ -1678,6 +1771,26 @@ function decompileRange(
       continue
     }
 
+    // 2a-b. Standalone Hash-Lock (v1.5.9.0): OP_HASH160 <20 bytes> OP_EQUALVERIFY
+    if (
+      i + 2 < endIdx &&
+      chunks[i]!.opcode === OPCODES.OP_HASH160 &&
+      chunks[i + 1]!.data?.length === 20 &&
+      chunks[i + 2]!.opcode === OPCODES.OP_EQUALVERIFY
+    ) {
+      const h = chunks[i + 1]!.data!.toString('hex')
+      outActions.push({
+        name: 'hash160',
+        type: 'basic',
+        role: 'hash160',
+        mode: 'hash-equalverify',
+        hash: h,
+        inputs: [{ name: 'hash160', type: 'hash160', value: h }]
+      })
+      posRef.idx += 3
+      continue
+    }
+
     // 2b. hash160 (C++ Core mescal.cpp legacy): <val> OP_HASH160
     if (
       i + 1 < endIdx &&
@@ -1794,8 +1907,8 @@ function decompileRange(
         }
         if (
           last.type === 'basic' &&
-          (last.role === 'hash160' ||
-            last.role === 'check-signature-verification' ||
+          ((last.role === 'hash160' && last.mode !== 'hash-equalverify') ||
+            (last.role === 'check-signature-verification' && !last.verify) ||
             last.role === 'equalverify-checksig' ||
             last.role === 'multi-signature' ||
             last.role === 'num-equal' ||
@@ -1893,6 +2006,13 @@ function decompileRange(
       })
       posRef.idx++
       continue
+    }
+
+    if (DISABLED_SEC10_OPCODES.has(op)) {
+      return {
+        ok: false,
+        error: `Disabled legacy opcode ${OPCODE_NAMES[op]} (0x${op.toString(16)}) permanently deactivated under KristaTech SEC-10 (SCRIPT_ERR_DISABLED_OPCODE)`
+      }
     }
 
     return {
@@ -2439,8 +2559,9 @@ function serializeSingleInputTx(params: {
   const valBuf = Buffer.alloc(8)
   valBuf.writeBigInt64LE(params.outputValueSats, 0)
 
+  const safeLockTime = Math.min(4294967295, Math.max(0, Math.trunc(Number(params.lockTime) || 0)))
   const lockBuf = Buffer.alloc(4)
-  lockBuf.writeUInt32LE(params.lockTime >>> 0, 0)
+  lockBuf.writeUInt32LE(safeLockTime >>> 0, 0)
 
   return Buffer.concat([
     ver,

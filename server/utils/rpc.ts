@@ -11,6 +11,9 @@ export interface RpcConnectionConfig {
   isConfigured: boolean
 }
 
+export const KRISTA_CORE_SUBVERSION = '/KristaTech Core:1.5.9/'
+export const KRISTA_PROTOCOL_VERSION = 70983
+
 export const DEFAULT_KRISTA_RPC_PORTS: Record<KristaNetwork, string> = {
   mainnet: '23371',
   testnet: '23375',
@@ -207,8 +210,8 @@ export async function fetchNetworkNodeStatus(network: KristaNetwork): Promise<Ne
     mempoolTxCount: 0,
     mempoolBytes: 0,
     bestBlockHash: '',
-    subversion: '/KristaCore:1.0.0/',
-    protocolVersion: 70926,
+    subversion: KRISTA_CORE_SUBVERSION,
+    protocolVersion: KRISTA_PROTOCOL_VERSION,
     chain: network === 'mainnet' ? 'main' : network === 'regtest' ? 'regtest' : 'test',
     txCount: 0,
     uptimeSeconds: 0,
@@ -305,8 +308,8 @@ export async function fetchNetworkNodeStatus(network: KristaNetwork): Promise<Ne
       mempoolTxCount: Number(mempoolInfo?.size || 0),
       mempoolBytes: Number(mempoolInfo?.bytes || 0),
       bestBlockHash: String(chainInfo?.bestblockhash || ''),
-      subversion: String(netInfo?.subversion || '/KristaCore:1.0.0/'),
-      protocolVersion: Number(netInfo?.protocolversion || 70926),
+      subversion: String(netInfo?.subversion || KRISTA_CORE_SUBVERSION),
+      protocolVersion: Number(netInfo?.protocolversion || KRISTA_PROTOCOL_VERSION),
       chain: detectedChain || (network === 'mainnet' ? 'main' : network === 'regtest' ? 'regtest' : 'test'),
       txCount: Number(walletInfo?.txcount || 0),
       uptimeSeconds: uptimeRes.status === 'fulfilled' ? Number(uptimeRes.value || 0) : 0,

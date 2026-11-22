@@ -2,7 +2,7 @@ export interface TemplateParamField {
   key: string
   labelTr: string
   labelEn: string
-  type: 'pubkey' | 'pubkey_hash' | 'hash160' | 'locktime' | 'number' | 'pubkey_list'
+  type: 'pubkey' | 'pubkey_hash' | 'hash160' | 'locktime' | 'number' | 'pubkey_list' | 'text'
   defaultValue: any
   helpTr?: string
   helpEn?: string
@@ -543,11 +543,11 @@ export const MESCAL_TEMPLATES: MescalTemplateItem[] = [
         {
           type: 'condition',
           role: 'if-condition',
-          expressions: [{ type: 'basic', role: 'hash160', hash: DEMO_KEYS.secretHash160 }],
-          true: [{ type: 'basic', role: 'check-signature-verification', pubkey: DEMO_KEYS.bobPub }],
+          expressions: [{ type: 'basic', role: 'hash160', mode: 'htlc-equal', hash: DEMO_KEYS.secretHash160 }],
+          true: [{ type: 'basic', role: 'check-signature-verification', verify: false, pubkey: DEMO_KEYS.bobPub }],
           false: [
             { type: 'basic', role: 'lock-time', time: 1791000000 },
-            { type: 'basic', role: 'check-signature-verification', pubkey: DEMO_KEYS.alicePub }
+            { type: 'basic', role: 'check-signature-verification', verify: false, pubkey: DEMO_KEYS.alicePub }
           ]
         }
       ]
@@ -1432,38 +1432,44 @@ export const MESCAL_TEMPLATES: MescalTemplateItem[] = [
     icon: 'i-lucide-pickaxe',
     nameTr: 'Madenci Teminat Kilidi (TX_ADAM_COINLOCK)',
     nameEn: 'Miner Collateral Lock (TX_ADAM_COINLOCK)',
-    badgeTr: 'TX_ADAM_COINLOCK',
-    badgeEn: 'TX_ADAM_COINLOCK',
-    descTr: 'KristaTech C++ çekirdeğindeki standart TX_ADAM_COINLOCK madenci kayıt kontratını (<MinerPubKey> OP_DROP <LockTime> OP_CLTV OP_DROP P2PKH) üretir.',
-    descEn: 'Generates KristaTech Core’s standard TX_ADAM_COINLOCK miner registration script (<MinerPubKey> OP_DROP <LockTime> OP_CLTV OP_DROP P2PKH).',
-    problemTr: 'Madenci düğümlerinin ağ güvenliği için KRISTA teminatını ve madenci açık anahtarını L-1 konsensüsünde kaydetmesi.',
-    problemEn: 'Registering on-chain miner collateral and miner public key in a standard TX_ADAM_COINLOCK script.',
-    solutionTr: 'MESCAL coin-lock-miner rolü <MinerPubKey> OP_DROP <LockTime> OP_CHECKLOCKTIMEVERIFY OP_DROP OP_DUP OP_HASH160 <PubKeyHash> OP_EQUALVERIFY OP_CHECKSIG dizisini derler.',
-    solutionEn: 'Emits <MinerPubKey> OP_DROP <LockTime> OP_CHECKLOCKTIMEVERIFY OP_DROP OP_DUP OP_HASH160 <PubKeyHash> OP_EQUALVERIFY OP_CHECKSIG.',
-    unlockGuideTr: 'Teminat süresi dolduğunda <Miner_Sig> <Miner_PubKey> ile harcanır.',
-    unlockGuideEn: 'Spend with <Miner_Sig> <Miner_PubKey> once the lock-time expires.',
+    badgeTr: 'TX_ADAM_COINLOCK • 250 KRISTA',
+    badgeEn: 'TX_ADAM_COINLOCK • 250 KRISTA',
+    descTr: 'KristaTech v1.5.9.0 Dual-Track konsensüsü için standart TX_ADAM_COINLOCK (250 KRISTA, 100-blok olgunluk, +2880..+5760 blok kilidi, 33-bayt sıkıştırılmış anahtar) kontratını üretir.',
+    descEn: 'Generates KristaTech v1.5.9.0 Dual-Track TX_ADAM_COINLOCK miner collateral script (250 KRISTA, 100-conf depth, +2880..+5760 block height lock, 33-byte compressed key).',
+    problemTr: 'Dual-Track ADAM konsensüsünde Coin-Lock koltuğuna (1 koltuk, 4.200:250:10 Adil VRF ≥%75 MN tabanlı) 250 KRISTA teminat ve 33-bayt madenci anahtarı kaydetmek.',
+    problemEn: 'Registering on-chain 250 KRISTA collateral and a 33-byte compressed key for the Dual-Track Coin-Lock seat (1 seat under 4,200:250:10 Fair VRF with ≥75% MN floor).',
+    solutionTr: 'MESCAL coin-lock-miner rolü <MinerPubKey(33B)> OP_DROP <LockBlockHeight> OP_CHECKLOCKTIMEVERIFY OP_DROP OP_DUP OP_HASH160 <PubKeyHash> OP_EQUALVERIFY OP_CHECKSIG dizisini derler.',
+    solutionEn: 'Emits <MinerPubKey(33B)> OP_DROP <LockBlockHeight> OP_CHECKLOCKTIMEVERIFY OP_DROP OP_DUP OP_HASH160 <PubKeyHash> OP_EQUALVERIFY OP_CHECKSIG.',
+    unlockGuideTr: 'Kilitli blok yüksekliğine (+2900) ulaşıldığında <Miner_Sig> <Miner_PubKey> ile harcanır.',
+    unlockGuideEn: 'Spend with <Miner_Sig> <Miner_PubKey> once the locked block height maturity (+2900) is reached.',
     cscriptPattern: '<MinerPubKey> OP_DROP <LockTime> OP_CHECKLOCKTIMEVERIFY OP_DROP OP_DUP OP_HASH160 <PubKeyHash> OP_EQUALVERIFY OP_CHECKSIG',
     parameters: [
       {
         key: 'minerPubkey',
-        labelTr: 'Madenci Açık Anahtarı (Miner PubKey)',
-        labelEn: 'Miner Public Key',
+        labelTr: 'Madenci Açık Anahtarı (33-Bayt Sıkıştırılmış PubKey)',
+        labelEn: 'Miner Public Key (33-Byte Compressed)',
         type: 'pubkey',
-        defaultValue: DEMO_KEYS.alicePub
+        defaultValue: DEMO_KEYS.alicePub,
+        helpTr: 'MatchCoinLockRegistration için 02/03 ile başlayan 33-bayt sıkıştırılmış anahtar zorunludur.',
+        helpEn: 'Must be a 33-byte compressed key (02/03...) for MatchCoinLockRegistration.'
       },
       {
         key: 'unlockBlock',
-        labelTr: 'Teminat Kilit Açılış Bloğu / Zamanı (LockTime)',
-        labelEn: 'Collateral Unlock Block / Time (LockTime)',
+        labelTr: 'Teminat Kilit Açılış Bloğu (Blok Yüksekliği < 500M)',
+        labelEn: 'Collateral Unlock Block Height (< 500M)',
         type: 'locktime',
-        defaultValue: 2900
+        defaultValue: 2900,
+        helpTr: 'KRISTA v1.5.9.0 kuralı: nextHeight + 2880 ile +5760 blok arasında olmalıdır (varsayılan +2900).',
+        helpEn: 'KRISTA v1.5.9.0 rule: block height within nextHeight + 2880 .. +5760 (default +2900).'
       },
       {
         key: 'pubkeyHash',
-        labelTr: 'Madenci PubKeyHash (20 Bayt HASH160)',
-        labelEn: 'Miner PubKeyHash (20-Byte HASH160)',
+        labelTr: 'Madenci PubKeyHash (20-Bayt HASH160 = HASH160(PubKey))',
+        labelEn: 'Miner PubKeyHash (20-Byte HASH160 = HASH160(PubKey))',
         type: 'hash160',
-        defaultValue: DEMO_KEYS.aliceHash160
+        defaultValue: DEMO_KEYS.aliceHash160,
+        helpTr: 'Açık anahtarın birebir HASH160 özeti ile eşleşmelidir (pubkey.GetID() == pubkeyHash).',
+        helpEn: 'Must match HASH160 of the miner public key above (pubkey.GetID() == pubkeyHash).'
       }
     ],
     mescalJson: {
@@ -1493,49 +1499,53 @@ export const MESCAL_TEMPLATES: MescalTemplateItem[] = [
     icon: 'i-lucide-cpu',
     nameTr: 'İş Kanıtı Madenci Kayıt Kilidi (TX_ADAM_POWLOCK)',
     nameEn: 'Proof-of-Work Miner Registration Lock (TX_ADAM_POWLOCK)',
-    badgeTr: 'TX_ADAM_POWLOCK',
-    badgeEn: 'TX_ADAM_POWLOCK',
-    descTr: 'KristaTech C++ çekirdeğindeki standart TX_ADAM_POWLOCK madenci kayıt kontratını (<Nonce> <Challenge> <MinerPubKey> 3xOP_DROP <LockTime> OP_CLTV OP_DROP P2PKH) üretir.',
-    descEn: 'Generates KristaTech Core’s standard TX_ADAM_POWLOCK miner registration script with Nonce, Challenge, MinerPubKey, CLTV, and P2PKH.',
-    problemTr: 'Madenci düğümlerinin PoW Nonce ve Challenge kanıtlarıyla birlikte zincir üstünde kayıt olması.',
-    problemEn: 'Registering a Proof-of-Work miner on-chain with verifiable Nonce, Challenge, and time-locked collateral.',
-    solutionTr: 'MESCAL pow-miner rolü <Nonce> <Challenge> <MinerPubKey> OP_DROP OP_DROP OP_DROP <LockTime> OP_CHECKLOCKTIMEVERIFY OP_DROP OP_DUP OP_HASH160 <PubKeyHash> OP_EQUALVERIFY OP_CHECKSIG üretir.',
-    solutionEn: 'Compiles <Nonce> <Challenge> <MinerPubKey> OP_DROP OP_DROP OP_DROP <LockTime> OP_CHECKLOCKTIMEVERIFY OP_DROP OP_DUP OP_HASH160 <PubKeyHash> OP_EQUALVERIFY OP_CHECKSIG.',
-    unlockGuideTr: 'Kilit süresi dolduğunda <Miner_Sig> <Miner_PubKey> ile harcanır.',
-    unlockGuideEn: 'Spend by providing <Miner_Sig> <Miner_PubKey> after LockTime.',
+    badgeTr: 'TX_ADAM_POWLOCK • HashX11KVS',
+    badgeEn: 'TX_ADAM_POWLOCK • HashX11KVS',
+    descTr: 'KristaTech v1.5.9.0 Open PoW koltukları için standart TX_ADAM_POWLOCK betiğini (4-bayt Nonce, 32-bayt Challenge Hash, 33-bayt PubKey, Blok CLTV) üretir. 2 Fonlu PoW-Lock (10 KRISTA) ve Blok 2.500+ kalıcı 1 Open-Entry PoW (0 KRISTA) koltuğuyla uyumludur.',
+    descEn: 'Generates KristaTech v1.5.9.0 TX_ADAM_POWLOCK registration script (4-byte Nonce, 32-byte Challenge hash, 33-byte PubKey, block-height CLTV) for 2 Funded PoW-Lock (10 KRISTA) and 1 permanent Block 2,500+ Open-Entry PoW (0 KRISTA) seats.',
+    problemTr: 'Dual-Track Open PoW Track (2 Fonlu 10 KRISTA + Blok 2.500+ kalıcı 1 adet 0 KRISTA Açık koltuk; 4.200:250:10 Adil VRF) için 240-anahtar 15-bit HashX11KVS Nonce ve 32-bayt Challenge kanıtıyla zincir kaydı açmak.',
+    problemEn: 'Registering in the Dual-Track Open PoW Track (2 Funded 10 KRISTA + 1 permanent Block 2,500+ 0 KRISTA Open-Entry seat; 4,200:250:10 Fair VRF) with 240-key 15-bit HashX11KVS Nonce and 32-byte Challenge hash.',
+    solutionTr: 'MESCAL pow-miner rolü <Nonce(4B)> <Challenge(32B)> <MinerPubKey(33B)> 3xOP_DROP <LockBlockHeight> OP_CHECKLOCKTIMEVERIFY OP_DROP OP_DUP OP_HASH160 <PubKeyHash> OP_EQUALVERIFY OP_CHECKSIG üretir.',
+    solutionEn: 'Compiles <Nonce(4B)> <Challenge(32B)> <MinerPubKey(33B)> 3xOP_DROP <LockBlockHeight> OP_CHECKLOCKTIMEVERIFY OP_DROP OP_DUP OP_HASH160 <PubKeyHash> OP_EQUALVERIFY OP_CHECKSIG.',
+    unlockGuideTr: 'Kilit bloğu geçildiğinde (Funded +2900 / Zero-Coin 240 Mainnet, 50 Testnet) <Miner_Sig> <Miner_PubKey> ile harcanır.',
+    unlockGuideEn: 'Spend with <Miner_Sig> <Miner_PubKey> after lock height matures (Funded +2900 / Zero-Coin 240 Mainnet, 50 Testnet).',
     cscriptPattern: '<Nonce> <Challenge> <MinerPubKey> OP_DROP OP_DROP OP_DROP <LockTime> OP_CHECKLOCKTIMEVERIFY OP_DROP OP_DUP OP_HASH160 <PubKeyHash> OP_EQUALVERIFY OP_CHECKSIG',
     parameters: [
       {
         key: 'nonce',
-        labelTr: 'PoW Nonce Değeri',
-        labelEn: 'PoW Nonce Value',
-        type: 'number',
-        defaultValue: 1024
+        labelTr: 'PoW Nonce (4-Bayt Uint32 LE Hex)',
+        labelEn: 'PoW Nonce (4-Byte Uint32 LE Hex)',
+        type: 'text',
+        defaultValue: '00000000',
+        helpTr: 'KristaTech Core v1.5.9.0 tam 4 bayt (8 hex karakter) little-endian uint32 Nonce bekler.',
+        helpEn: 'KristaTech Core v1.5.9.0 requires an exact 4-byte (8 hex chars) uint32 LE Nonce.'
       },
       {
         key: 'challenge',
-        labelTr: 'PoW Challenge (Hex veya Metin)',
-        labelEn: 'PoW Challenge (Hex or Text)',
+        labelTr: 'PoW Challenge (32-Bayt Blok Hash — 64 Hex)',
+        labelEn: 'PoW Challenge (32-Byte Block Hash — 64 Hex)',
         type: 'text',
-        defaultValue: '00000000ffff0000'
+        defaultValue: '00000e861e53873b7022fd0b9acabb804bd9eb14b8efe9ab20fe94ff3d24ca90',
+        helpTr: 'MatchPoWLockRegistration için tam 32 bayt (64 hex) blok hash (Funded <= 100 blok, Zero-Coin <= 10 blok taze).',
+        helpEn: 'Exact 32-byte (64 hex) recent block hash (Funded <= 100 blocks, Zero-Coin <= 10 blocks old).'
       },
       {
         key: 'minerPubkey',
-        labelTr: 'Madenci Açık Anahtarı (Miner PubKey)',
-        labelEn: 'Miner Public Key',
+        labelTr: 'Madenci Açık Anahtarı (33-Bayt Sıkıştırılmış PubKey)',
+        labelEn: 'Miner Public Key (33-Byte Compressed)',
         type: 'pubkey',
         defaultValue: DEMO_KEYS.alicePub
       },
       {
         key: 'unlockBlock',
-        labelTr: 'Teminat Kilit Açılış Bloğu / Zamanı (LockTime)',
-        labelEn: 'Collateral Unlock Block / Time (LockTime)',
+        labelTr: 'Teminat Kilit Açılış Bloğu (Blok Yüksekliği < 500M)',
+        labelEn: 'Collateral Unlock Block Height (< 500M)',
         type: 'locktime',
         defaultValue: 2900
       },
       {
         key: 'pubkeyHash',
-        labelTr: 'Madenci PubKeyHash (20 Bayt HASH160)',
+        labelTr: 'Madenci PubKeyHash (20-Bayt HASH160)',
         labelEn: 'Miner PubKeyHash (20-Byte HASH160)',
         type: 'hash160',
         defaultValue: DEMO_KEYS.aliceHash160
@@ -1549,14 +1559,14 @@ export const MESCAL_TEMPLATES: MescalTemplateItem[] = [
           name: 'pow-miner',
           type: 'basic',
           role: 'pow-miner',
-          nonce: '0004',
-          challenge: '00000000ffff0000',
+          nonce: '00000000',
+          challenge: '00000e861e53873b7022fd0b9acabb804bd9eb14b8efe9ab20fe94ff3d24ca90',
           pubkey: DEMO_KEYS.alicePub,
           time: 2900,
           'pubkey-hash': DEMO_KEYS.aliceHash160,
           inputs: [
-            { name: 'nonce', type: 'string', value: '0004' },
-            { name: 'challenge', type: 'string', value: '00000000ffff0000' },
+            { name: 'nonce', type: 'string', value: '00000000' },
+            { name: 'challenge', type: 'string', value: '00000e861e53873b7022fd0b9acabb804bd9eb14b8efe9ab20fe94ff3d24ca90' },
             { name: 'pubkey', type: 'pubkey', value: DEMO_KEYS.alicePub },
             { name: 'lock-time', type: 'int', value: 2900 },
             { name: 'pubkey-hash', type: 'string', value: DEMO_KEYS.aliceHash160 }
@@ -2039,16 +2049,19 @@ export function applyTemplateParams(
       }
     }
     case 'pow-lock-miner': {
-      const rawNonce = p.nonce ?? 1024
-      let nonceHex = '0004'
-      if (typeof rawNonce === 'string' && /^[0-9a-fA-F]+$/.test(rawNonce.trim()) && rawNonce.trim().length % 2 === 0) {
+      const rawNonce = p.nonce ?? '00000000'
+      let nonceHex = '00000000'
+      if (typeof rawNonce === 'string' && /^[0-9a-fA-F]+$/.test(rawNonce.trim()) && rawNonce.trim().length >= 2 && rawNonce.trim().length % 2 === 0) {
         nonceHex = rawNonce.trim().toLowerCase()
       } else {
-        const num = Math.max(0, Math.trunc(Number(rawNonce) || 0))
-        const hex = num.toString(16)
-        nonceHex = hex.length % 2 === 0 ? hex : '0' + hex
+        const num = Math.min(0xffffffff, Math.max(0, Math.trunc(Number(rawNonce) || 0)))
+        const le4 = Buffer.alloc(4)
+        le4.writeUInt32LE(num, 0)
+        nonceHex = le4.toString('hex')
       }
-      const challengeVal = String(p.challenge || '00000000ffff0000')
+      const challengeVal = String(
+        p.challenge || '00000e861e53873b7022fd0b9acabb804bd9eb14b8efe9ab20fe94ff3d24ca90'
+      ).trim()
       const minerPk = String(p.minerPubkey || DEMO_KEYS.alicePub)
       const lockBlock = Number(p.unlockBlock || 2900)
       const pkHash = String(p.pubkeyHash || DEMO_KEYS.aliceHash160)
