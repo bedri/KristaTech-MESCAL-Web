@@ -14,6 +14,60 @@ export interface RpcConnectionConfig {
 export const KRISTA_CORE_SUBVERSION = '/KristaTech Core:1.5.9/'
 export const KRISTA_PROTOCOL_VERSION = 70983
 
+export interface NetworkUpgradeGate {
+  name: string
+  activationHeight: number
+  status: 'active' | 'pending'
+  info: string
+}
+
+export const KRISTA_CONSENSUS_UPGRADES_DEFAULT: Record<KristaNetwork, NetworkUpgradeGate[]> = {
+  mainnet: [
+    { name: 'Hardening v1', activationHeight: 1, status: 'active', info: 'Spork/LLMQ hardening & Taproot input spoofing protection' },
+    { name: 'Hardening v2', activationHeight: 1, status: 'active', info: 'HashX11KVS Sybil PoW & Open PoW cap' },
+    { name: 'DIP3', activationHeight: 1, status: 'active', info: 'KTDIP3 evodb Masternodes & Hot/Cold BLS separation' },
+    { name: 'Fairness', activationHeight: 1, status: 'active', info: 'UPGRADE_FAIRNESS equal-pay, signer LLMQ, PoM 1.25x & PoL 3x' },
+    { name: 'PoS', activationHeight: 200, status: 'pending', info: 'Proof-of-Stake block production' },
+    { name: 'ADAM', activationHeight: 200, status: 'pending', info: 'ADAM cooperative validator consensus loop' },
+    { name: 'ADAM Dual Track', activationHeight: 200, status: 'pending', info: 'Dual-Track (7+1+3) validator committee quotas' },
+    { name: 'ADAM Open Entry', activationHeight: 2500, status: 'pending', info: 'Permanent 1-seat 0-KRISTA Open-Entry validator admission' },
+    { name: 'PoMBL', activationHeight: 4800, status: 'pending', info: 'Standard V12 multi-proof algorithm (4,080 permutations)' },
+    { name: 'Model D', activationHeight: 5000, status: 'pending', info: 'Model D 35/40/15/10 splits & BFT LLMQ quorum enforcement' },
+    { name: 'ADAM v2', activationHeight: 5000, status: 'pending', info: 'ADAM puzzle difficulty shift V2 (nAdamDifficultyShiftV2 = 6)' },
+    { name: 'Treasury Governance', activationHeight: 5000, status: 'pending', info: 'Developer Treasury governance spending activation' },
+    { name: 'Stake Min Depth v2', activationHeight: 5001, status: 'pending', info: 'Minimum PoS stake depth increase to 600 blocks' }
+  ],
+  testnet: [
+    { name: 'Hardening v1', activationHeight: 1, status: 'active', info: 'Spork/LLMQ hardening & Taproot input spoofing protection' },
+    { name: 'Hardening v2', activationHeight: 1, status: 'active', info: 'HashX11KVS Sybil PoW & Open PoW cap' },
+    { name: 'DIP3', activationHeight: 1, status: 'active', info: 'KTDIP3 evodb Masternodes & Hot/Cold BLS separation' },
+    { name: 'Fairness', activationHeight: 1, status: 'active', info: 'UPGRADE_FAIRNESS equal-pay, signer LLMQ, PoM 1.25x & PoL 3x' },
+    { name: 'ADAM Open Entry', activationHeight: 1, status: 'active', info: 'Permanent 1-seat 0-KRISTA Open-Entry validator admission' },
+    { name: 'PoS', activationHeight: 200, status: 'pending', info: 'Proof-of-Stake block production' },
+    { name: 'ADAM', activationHeight: 200, status: 'pending', info: 'ADAM cooperative validator consensus loop' },
+    { name: 'ADAM Dual Track', activationHeight: 200, status: 'pending', info: 'Dual-Track (7+1+3) validator committee quotas' },
+    { name: 'Treasury Governance', activationHeight: 200, status: 'pending', info: 'Developer Treasury governance spending activation' },
+    { name: 'PoMBL', activationHeight: 400, status: 'pending', info: 'Standard V12 multi-proof algorithm (4,080 permutations)' },
+    { name: 'Model D', activationHeight: 500, status: 'pending', info: 'Model D 35/40/15/10 splits & BFT LLMQ quorum enforcement' },
+    { name: 'ADAM v2', activationHeight: 500, status: 'pending', info: 'ADAM puzzle difficulty shift V2 (nAdamDifficultyShiftV2 = 6)' },
+    { name: 'Stake Min Depth v2', activationHeight: 5001, status: 'pending', info: 'Testnet Stake Min Depth V2 gate' }
+  ],
+  regtest: [
+    { name: 'Hardening v1', activationHeight: 1, status: 'active', info: 'Spork/LLMQ hardening & Taproot input spoofing protection' },
+    { name: 'Hardening v2', activationHeight: 1, status: 'active', info: 'HashX11KVS Sybil PoW & Open PoW cap' },
+    { name: 'DIP3', activationHeight: 1, status: 'active', info: 'KTDIP3 evodb Masternodes & Hot/Cold BLS separation' },
+    { name: 'Fairness', activationHeight: 1, status: 'active', info: 'UPGRADE_FAIRNESS equal-pay, signer LLMQ, PoM 1.25x & PoL 3x' },
+    { name: 'ADAM Dual Track', activationHeight: 1, status: 'active', info: 'Dual-Track (7+1+3) validator committee quotas' },
+    { name: 'ADAM Open Entry', activationHeight: 1, status: 'active', info: 'Permanent 1-seat 0-KRISTA Open-Entry validator admission' },
+    { name: 'Treasury Governance', activationHeight: 100, status: 'pending', info: 'Developer Treasury governance spending activation' },
+    { name: 'ADAM', activationHeight: 200, status: 'pending', info: 'ADAM cooperative validator consensus loop' },
+    { name: 'Model D', activationHeight: 200, status: 'pending', info: 'Model D 35/40/15/10 splits & BFT LLMQ quorum enforcement' },
+    { name: 'ADAM v2', activationHeight: 200, status: 'pending', info: 'ADAM puzzle difficulty shift V2 (nAdamDifficultyShiftV2 = 6)' },
+    { name: 'PoS', activationHeight: 251, status: 'pending', info: 'Proof-of-Stake block production' },
+    { name: 'PoMBL', activationHeight: 300, status: 'pending', info: 'Standard V12 multi-proof algorithm (4,080 permutations)' }
+  ]
+}
+
 export const DEFAULT_KRISTA_RPC_PORTS: Record<KristaNetwork, string> = {
   mainnet: '23371',
   testnet: '23375',
@@ -189,7 +243,27 @@ export interface NetworkNodeStatus {
   txCount: number
   uptimeSeconds: number
   mescalRpcSupported: boolean
+  upgrades: NetworkUpgradeGate[]
   error?: string
+}
+
+function parseBlockchainUpgrades(rawUpgrades: any, network: KristaNetwork): NetworkUpgradeGate[] {
+  if (rawUpgrades && typeof rawUpgrades === 'object' && !Array.isArray(rawUpgrades)) {
+    const entries: NetworkUpgradeGate[] = []
+    for (const [name, desc] of Object.entries(rawUpgrades)) {
+      if (desc && typeof desc === 'object') {
+        const obj = desc as Record<string, any>
+        const height = Number(obj.activationheight ?? 0)
+        const status = String(obj.status || '').toLowerCase() === 'active' ? 'active' : 'pending'
+        const info = String(obj.info || '')
+        entries.push({ name, activationHeight: height, status, info })
+      }
+    }
+    if (entries.length > 0) {
+      return entries
+    }
+  }
+  return KRISTA_CONSENSUS_UPGRADES_DEFAULT[network]
 }
 
 export async function fetchNetworkNodeStatus(network: KristaNetwork): Promise<NetworkNodeStatus> {
@@ -215,7 +289,8 @@ export async function fetchNetworkNodeStatus(network: KristaNetwork): Promise<Ne
     chain: network === 'mainnet' ? 'main' : network === 'regtest' ? 'regtest' : 'test',
     txCount: 0,
     uptimeSeconds: 0,
-    mescalRpcSupported: true
+    mescalRpcSupported: true,
+    upgrades: KRISTA_CONSENSUS_UPGRADES_DEFAULT[network]
   }
 
   if (!rpc.isConfigured) {
@@ -313,7 +388,8 @@ export async function fetchNetworkNodeStatus(network: KristaNetwork): Promise<Ne
       chain: detectedChain || (network === 'mainnet' ? 'main' : network === 'regtest' ? 'regtest' : 'test'),
       txCount: Number(walletInfo?.txcount || 0),
       uptimeSeconds: uptimeRes.status === 'fulfilled' ? Number(uptimeRes.value || 0) : 0,
-      mescalRpcSupported: true
+      mescalRpcSupported: true,
+      upgrades: parseBlockchainUpgrades(chainInfo?.upgrades, network)
     }
   } catch (err: any) {
     return {

@@ -56,6 +56,7 @@ export const OPCODES = {
   OP_SHA256: 0xa8,
   OP_HASH160: 0xa9,
   OP_HASH256: 0xaa,
+  OP_CODESEPARATOR: 0xab,
   OP_CHECKSIG: 0xac,
   OP_CHECKSIGVERIFY: 0xad,
   OP_CHECKMULTISIG: 0xae,
@@ -69,7 +70,8 @@ export const OPCODES = {
   OP_NOP7: 0xb6,
   OP_NOP8: 0xb7,
   OP_NOP9: 0xb8,
-  OP_NOP10: 0xb9
+  OP_NOP10: 0xb9,
+  OP_CHECKSIGADD: 0xba
 } as const
 
 const OPCODE_NAMES: Record<number, string> = {
@@ -113,6 +115,7 @@ const OPCODE_NAMES: Record<number, string> = {
   0xa8: 'OP_SHA256',
   0xa9: 'OP_HASH160',
   0xaa: 'OP_HASH256',
+  0xab: 'OP_CODESEPARATOR',
   0xac: 'OP_CHECKSIG',
   0xad: 'OP_CHECKSIGVERIFY',
   0xae: 'OP_CHECKMULTISIG',
@@ -127,6 +130,7 @@ const OPCODE_NAMES: Record<number, string> = {
   0xb7: 'OP_NOP8',
   0xb8: 'OP_NOP9',
   0xb9: 'OP_NOP10',
+  0xba: 'OP_CHECKSIGADD',
   // Disabled legacy opcodes (KRISTA SEC-10: permanently deactivated with SCRIPT_ERR_DISABLED_OPCODE)
   0xc4: 'OP_MLOAD',
   0xc5: 'OP_MSTORE',
@@ -193,13 +197,17 @@ export function isSafeObjectKey(key: string): boolean {
 export function isValidPubkeyHex(pk: unknown): pk is string {
   if (typeof pk !== 'string' || !isHex(pk)) return false
   const lower = pk.toLowerCase()
-  if (lower.length === 66) {
-    return lower.startsWith('02') || lower.startsWith('03')
+  const isValidFormat =
+    (lower.length === 66 && (lower.startsWith('02') || lower.startsWith('03'))) ||
+    (lower.length === 130 && lower.startsWith('04'))
+  if (!isValidFormat) return false
+  try {
+    const kp = secp256k1.keyFromPublic(lower, 'hex')
+    const pt = kp.getPublic()
+    return Boolean(kp.validate().result && pt && !pt.isInfinity() && pt.validate())
+  } catch {
+    return false
   }
-  if (lower.length === 130) {
-    return lower.startsWith('04')
-  }
-  return false
 }
 
 export function isValidCompressedPubkeyHex(pk: unknown): pk is string {
@@ -225,6 +233,9 @@ export function escapeShellSingleQuote(str: string): string {
 }
 
 export const MAX_MESCAL_INPUT_LENGTH = 100_000
+export const MAX_SCRIPT_ELEMENT_SIZE = 520
+export const MIN_SCRIPT_NUM = -2147483647n
+export const MAX_SCRIPT_NUM = 2147483647n
 const SECP256K1_ORDER = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n
 const MAX_INT64 = 9223372036854775807n
 const MIN_INT64 = -9223372036854775807n
@@ -752,6 +763,9 @@ function compileBasicObj(
       outParts.push(Buffer.from([OPCODES.OP_EQUAL]))
     }
   } else if (role === 'check-signature-verification') {
+    if (basicObj.verify !== undefined && typeof basicObj.verify !== 'boolean') {
+      return { ok: false, error: "check-signature-verification 'verify' field must be a boolean" }
+    }
     const candidateHash =
       typeof params['pubkey-hash'] === 'string' && isHex(params['pubkey-hash']) && params['pubkey-hash'].length === 40
         ? params['pubkey-hash']
@@ -771,7 +785,7 @@ function compileBasicObj(
         }
       }
       if (!isValidPubkeyHex(params.pubkey)) {
-        return { ok: false, error: 'Invalid pubkey value (must be 66 hex chars starting with 02/03 or 130 hex chars starting with 04)' }
+        return { ok: false, error: 'Invalid pubkey value (must be 66 hex chars starting with 02/03 or 130 hex chars starting with 04 on secp256k1)' }
       }
       outParts.push(pushData(Buffer.from(params.pubkey, 'hex')))
       outParts.push(Buffer.from([params.verify && !inConditionExpr ? OPCODES.OP_CHECKSIGVERIFY : OPCODES.OP_CHECKSIG]))
@@ -786,8 +800,8 @@ function compileBasicObj(
     outParts.push(Buffer.from([OPCODES.OP_EQUALVERIFY, OPCODES.OP_CHECKSIG]))
   } else if (role === 'number') {
     const val = getIntFromVal(params.value)
-    if (val === null || val < MIN_INT64 || val > MAX_INT64) {
-      return { ok: false, error: 'Invalid number value (must be 64-bit signed integer)' }
+    if (val === null || val < MIN_SCRIPT_NUM || val > MAX_SCRIPT_NUM) {
+      return { ok: false, error: 'number value exceeds signed 4-byte CScriptNum range [-2147483647, 2147483647]' }
     }
     outParts.push(pushInt64(val))
   } else if (role === 'multi-signature') {
@@ -798,8 +812,8 @@ function compileBasicObj(
     }
     const m = Number(mBig)
     const n = Number(nBig)
-    if (m < 1 || n < m || n > 16 || params.pubkeys.length !== n) {
-      return { ok: false, error: 'Invalid m or n in multi-signature (1 <= m <= n <= 16)' }
+    if (m < 1 || n < m || n > 20 || params.pubkeys.length !== n) {
+      return { ok: false, error: 'Invalid m or n in multi-signature (1 <= m <= n <= 20)' }
     }
     outParts.push(pushInt64(m))
     for (const pk of params.pubkeys) {
@@ -983,26 +997,32 @@ function compileActionNode(
     if (resolved.role !== 'if-condition') {
       return { ok: false, error: 'Unsupported condition role (expected if-condition)' }
     }
-    if (Array.isArray(resolved.expressions) && resolved.expressions.length > 0) {
-      for (let i = 0; i < resolved.expressions.length; i++) {
-        const res = compileActionNode(resolved.expressions[i], root, outParts, depth + 1, true)
-        if (!res.ok) return res
-        if (i > 0) {
-          outParts.push(Buffer.from([OPCODES.OP_BOOLAND]))
-        }
+    if (!Array.isArray(resolved.expressions) || resolved.expressions.length === 0) {
+      return { ok: false, error: 'if-condition requires a non-empty expressions array' }
+    }
+    const trueBranch = resolved.true === undefined ? [] : resolved.true
+    const falseBranch = resolved.false === undefined ? [] : resolved.false
+    if (!Array.isArray(trueBranch) || !Array.isArray(falseBranch)) {
+      return { ok: false, error: "if-condition 'true' and 'false' branches must be arrays" }
+    }
+    if (trueBranch.length === 0 && falseBranch.length === 0) {
+      return { ok: false, error: "if-condition requires at least one non-empty branch ('true' or 'false')" }
+    }
+    for (let i = 0; i < resolved.expressions.length; i++) {
+      const res = compileActionNode(resolved.expressions[i], root, outParts, depth + 1, true)
+      if (!res.ok) return res
+      if (i > 0) {
+        outParts.push(Buffer.from([OPCODES.OP_BOOLAND]))
       }
     }
     outParts.push(Buffer.from([OPCODES.OP_IF]))
-    if (!Array.isArray(resolved.true)) {
-      return { ok: false, error: "Condition missing 'true' array" }
-    }
-    for (const item of resolved.true) {
+    for (const item of trueBranch) {
       const res = compileActionNode(item, root, outParts, depth + 1, false)
       if (!res.ok) return res
     }
-    if (Array.isArray(resolved.false) && resolved.false.length > 0) {
+    if (falseBranch.length > 0) {
       outParts.push(Buffer.from([OPCODES.OP_ELSE]))
-      for (const item of resolved.false) {
+      for (const item of falseBranch) {
         const res = compileActionNode(item, root, outParts, depth + 1, false)
         if (!res.ok) return res
       }
@@ -1010,8 +1030,8 @@ function compileActionNode(
     outParts.push(Buffer.from([OPCODES.OP_ENDIF]))
     return { ok: true }
   } else if (type === 'contract') {
-    if (!Array.isArray(resolved.actions)) {
-      return { ok: false, error: "Contract missing 'actions' array" }
+    if (!Array.isArray(resolved.actions) || resolved.actions.length === 0) {
+      return { ok: false, error: 'Contract actions must be a non-empty array' }
     }
     for (const item of resolved.actions) {
       const res = compileActionNode(item, root, outParts, depth + 1, inConditionExpr)
@@ -1039,6 +1059,8 @@ export interface TaprootOutput {
   leafScript: string
   controlBlock: string
   parity: number
+  spendable: boolean
+  unsupportedReason?: string
 }
 
 export interface MescalCompileResult {
@@ -1049,6 +1071,7 @@ export interface MescalCompileResult {
   asm: string
   byteSize: number
   opcodeCount: number
+  recommendedAddressType: 'taproot' | 'p2sh'
   p2shAddress: string
   taproot: TaprootOutput
   normalizedJson: Record<string, any>
@@ -1069,6 +1092,8 @@ export interface ContractBranchInfo {
   pubkeyHashes: string[]
   requiresCoinLockMiner?: string
   requiresPowMiner?: string | number
+  conditionExprKind?: 'hash160' | 'checksig' | 'multisig' | 'other'
+  conditionExprM?: number
 }
 
 export interface ContractAnalysisSummary {
@@ -1159,14 +1184,22 @@ export function analyzeMescalJson(contractObj: Record<string, any>): {
     }
   }
 
-  function inspectActionList(actions: any[], pathLabel: string) {
+  function inspectActionList(
+    actions: any[],
+    pathLabel: string,
+    branchMeta?: {
+      conditionExprKind?: 'hash160' | 'checksig' | 'multisig' | 'other'
+      conditionExprM?: number
+    }
+  ) {
     const branchInfo: ContractBranchInfo = {
       pathLabel,
       requiresSignatures: 0,
       totalSigners: 0,
       hasMultiSig: false,
       pubkeys: [],
-      pubkeyHashes: []
+      pubkeyHashes: [],
+      ...(branchMeta ? { conditionExprKind: branchMeta.conditionExprKind, conditionExprM: branchMeta.conditionExprM } : {})
     }
     let seenTerminalSig = false
     let seenLockTimeAfterSig = false
@@ -1279,13 +1312,31 @@ export function analyzeMescalJson(contractObj: Record<string, any>): {
             hashes.push(exParams.hash)
           }
         }
+        let exprKind: 'hash160' | 'checksig' | 'multisig' | 'other' = 'other'
+        let exprM: number | undefined
+        if (exprs.some((ex: any) => ex?.role === 'hash160')) {
+          exprKind = 'hash160'
+        } else {
+          const msEx = exprs.find((ex: any) => ex?.role === 'multi-signature')
+          if (msEx) {
+            exprKind = 'multisig'
+            exprM = Number(extractBasicParams(msEx).m || 1)
+          } else if (
+            exprs.some(
+              (ex: any) => ex?.role === 'check-signature-verification' || ex?.role === 'equalverify-checksig'
+            )
+          ) {
+            exprKind = 'checksig'
+          }
+        }
+        const subMeta = { conditionExprKind: exprKind, conditionExprM: exprM }
         if (Array.isArray(act.true)) {
           const combinedTrue = [...precedingBasics, ...exprs, ...act.true]
-          inspectActionList(combinedTrue, `${pathLabel} → IF (TRUE)`)
+          inspectActionList(combinedTrue, `${pathLabel} → IF (TRUE)`, subMeta)
         }
         if (Array.isArray(act.false) && act.false.length > 0) {
           const combinedFalse = [...precedingBasics, ...act.false]
-          inspectActionList(combinedFalse, `${pathLabel} → ELSE (FALSE)`)
+          inspectActionList(combinedFalse, `${pathLabel} → ELSE (FALSE)`, subMeta)
         }
       }
     }
@@ -1316,6 +1367,17 @@ export function analyzeMescalJson(contractObj: Record<string, any>): {
 
   const rootActions = Array.isArray(contractObj?.actions) ? contractObj.actions : []
   inspectActionList(rootActions, 'MAIN')
+
+  if (hasMultiSig) {
+    warnings.push({
+      severity: 'warning',
+      code: 'TAPSCRIPT_MULTISIG_P2SH_REQUIRED',
+      messageTr:
+        'OP_CHECKMULTISIG (çoklu imza) KristaTech Core v1.5.9.0 BIP-342 Tapscript kuralları gereği Taproot içinde devre dışıdır. Fonlama ve harcama için Legacy P2SH adresini kullanın.',
+      messageEn:
+        'OP_CHECKMULTISIG is disabled inside Tapscript (BIP-342) on KristaTech Core v1.5.9.0. Fund and spend this contract using its Legacy P2SH address instead of Taproot (P2TR).'
+    })
+  }
 
   if (warnings.length === 0) {
     warnings.push({
@@ -1404,6 +1466,27 @@ export function compileScriptToTaproot(
   const hrp = network === 'mainnet' ? 'kt' : network === 'regtest' ? 'ktrt' : 'tk'
   const address = encodeBech32mAddress(hrp, 1, qXBuf)
 
+  let spendable = true
+  let unsupportedReason: string | undefined
+  if (scriptBuf.length === 0 || scriptBuf.length > MAX_SCRIPT_ELEMENT_SIZE) {
+    spendable = false
+    unsupportedReason = 'Compiled MESCAL script size must be 1..520 bytes for Taproot witness spendability'
+  } else {
+    const parsedChunks = parseScriptChunks(scriptBuf)
+    if (!parsedChunks) {
+      spendable = false
+      unsupportedReason = 'Compiled MESCAL script contains malformed opcodes'
+    } else if (
+      parsedChunks.some(
+        c => !c.data && (c.opcode === OPCODES.OP_CHECKMULTISIG || c.opcode === OPCODES.OP_CHECKMULTISIGVERIFY)
+      )
+    ) {
+      spendable = false
+      unsupportedReason =
+        'OP_CHECKMULTISIG is disabled in Tapscript (BIP342); use legacy P2SH or Tapscript CHECKSIG/CHECKSIGADD patterns'
+    }
+  }
+
   return {
     address,
     scriptPubKey: scriptPubKeyBuf.toString('hex'),
@@ -1412,7 +1495,9 @@ export function compileScriptToTaproot(
     merkleRoot: merkleRoot.toString('hex'),
     leafScript: scriptBuf.toString('hex'),
     controlBlock: controlBlockBuf.toString('hex'),
-    parity
+    parity,
+    spendable,
+    ...(unsupportedReason ? { unsupportedReason } : {})
   }
 }
 
@@ -1533,6 +1618,18 @@ export function compileMescal(
   const { summary, warnings } = analyzeMescalJson(normalizedContract)
   const taproot = compileScriptToTaproot(scriptBuf, internalPubkeyHex, network)
 
+  const finalWarnings = [...warnings]
+  if (scriptBuf.length > MAX_SCRIPT_ELEMENT_SIZE) {
+    const passedIdx = finalWarnings.findIndex(w => w.code === 'AUDIT_PASSED')
+    if (passedIdx !== -1) finalWarnings.splice(passedIdx, 1)
+    finalWarnings.push({
+      severity: 'critical',
+      code: 'TAPSCRIPT_MAX_ELEMENT_SIZE',
+      messageTr: `Derlenen betik ${scriptBuf.length} bayt uzunluğunda ve Taproot tanık sınırını (520 bayt / MAX_SCRIPT_ELEMENT_SIZE) aşıyor. compilemescaltotaproot bu betiği reddeder; Legacy P2SH adresini kullanın veya betiği sadeleştirin.`,
+      messageEn: `Compiled script is ${scriptBuf.length} bytes, exceeding the 520-byte Taproot leaf limit (MAX_SCRIPT_ELEMENT_SIZE). compilemescaltotaproot rejects scripts over 520 bytes; use the Legacy P2SH address or simplify the script.`
+    })
+  }
+
   return {
     valid: true,
     contractName,
@@ -1540,11 +1637,12 @@ export function compileMescal(
     asm: scriptToAsm(scriptHex),
     byteSize: scriptBuf.length,
     opcodeCount,
+    recommendedAddressType: taproot.spendable ? 'taproot' : 'p2sh',
     p2shAddress: computeP2shAddress(scriptBuf, network),
     taproot,
     normalizedJson: normalizedContract,
     yaml: mescalJsonToYaml(normalizedContract),
-    warnings,
+    warnings: finalWarnings,
     summary
   }
 }
@@ -1558,6 +1656,7 @@ function makeCompileError(error: string): MescalCompileResult {
     asm: '',
     byteSize: 0,
     opcodeCount: 0,
+    recommendedAddressType: 'p2sh',
     p2shAddress: '',
     taproot: {
       address: '',
@@ -1567,7 +1666,8 @@ function makeCompileError(error: string): MescalCompileResult {
       merkleRoot: '',
       leafScript: '',
       controlBlock: '',
-      parity: 0
+      parity: 0,
+      spendable: false
     },
     normalizedJson: {},
     yaml: '',
@@ -1833,46 +1933,49 @@ function decompileRange(
     }
 
     // 4. multi-signature: <m> <pk1>...<pkn> <n> OP_CHECKMULTISIG (0xae) or OP_CHECKMULTISIGVERIFY (0xaf)
-    if (op >= OPCODES.OP_1 && op <= OPCODES.OP_16) {
-      const m = op - OPCODES.OP_1 + 1
-      let tempPos = i + 1
-      const pks: string[] = []
-      while (
-        tempPos < endIdx &&
-        isPubkeyChunk(chunks[tempPos]!)
-      ) {
-        pks.push(chunks[tempPos]!.data!.toString('hex'))
-        tempPos++
-      }
-      if (
-        pks.length > 0 &&
-        tempPos + 1 < endIdx &&
-        chunks[tempPos]!.opcode >= OPCODES.OP_1 &&
-        chunks[tempPos]!.opcode <= OPCODES.OP_16 &&
-        (chunks[tempPos + 1]!.opcode === OPCODES.OP_CHECKMULTISIG ||
-          chunks[tempPos + 1]!.opcode === OPCODES.OP_CHECKMULTISIGVERIFY)
-      ) {
-        const n = chunks[tempPos]!.opcode - OPCODES.OP_1 + 1
-        if (n === pks.length && m <= n) {
-          const msObj: Record<string, any> = {
-            name: 'multi-signature',
-            type: 'basic',
-            role: 'multi-signature',
-            m,
-            n,
-            pubkeys: pks,
-            inputs: [
-              { name: 'm', type: 'int', value: m },
-              { name: 'Signatures', type: 'array', value: pks },
-              { name: 'n', type: 'int', value: n }
-            ]
+    if (isScriptNumChunk(chunks[i]!)) {
+      const mBig = chunkToBigInt(chunks[i]!)
+      if (mBig >= 1n && mBig <= 20n) {
+        const m = Number(mBig)
+        let tempPos = i + 1
+        const pks: string[] = []
+        while (
+          tempPos < endIdx &&
+          isPubkeyChunk(chunks[tempPos]!)
+        ) {
+          pks.push(chunks[tempPos]!.data!.toString('hex'))
+          tempPos++
+        }
+        if (
+          pks.length > 0 &&
+          tempPos + 1 < endIdx &&
+          isScriptNumChunk(chunks[tempPos]!) &&
+          (chunks[tempPos + 1]!.opcode === OPCODES.OP_CHECKMULTISIG ||
+            chunks[tempPos + 1]!.opcode === OPCODES.OP_CHECKMULTISIGVERIFY)
+        ) {
+          const nBig = chunkToBigInt(chunks[tempPos]!)
+          const n = Number(nBig)
+          if (nBig >= 1n && nBig <= 20n && n === pks.length && m <= n) {
+            const msObj: Record<string, any> = {
+              name: 'multi-signature',
+              type: 'basic',
+              role: 'multi-signature',
+              m,
+              n,
+              pubkeys: pks,
+              inputs: [
+                { name: 'm', type: 'int', value: m },
+                { name: 'Signatures', type: 'array', value: pks },
+                { name: 'n', type: 'int', value: n }
+              ]
+            }
+            if (chunks[tempPos + 1]!.opcode === OPCODES.OP_CHECKMULTISIGVERIFY) {
+              msObj.verify = true
+            }
+            outActions.push(msObj)
+            posRef.idx = tempPos + 2
+            continue
           }
-          if (chunks[tempPos + 1]!.opcode === OPCODES.OP_CHECKMULTISIGVERIFY) {
-            msObj.verify = true
-          }
-          outActions.push(msObj)
-          posRef.idx = tempPos + 2
-          continue
         }
       }
     }
@@ -1916,6 +2019,9 @@ function decompileRange(
             last.role === 'bool-or')
         ) {
           expressions.unshift(outActions.pop())
+        } else if (expressions.length === 0 && last.type === 'basic' && last.role === 'number') {
+          expressions.unshift(outActions.pop())
+          break
         } else {
           break
         }

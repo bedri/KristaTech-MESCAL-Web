@@ -83,10 +83,10 @@ export const TAB_QUICK_GUIDES: Record<string, TabQuickGuide> = {
       },
       {
         num: 3,
-        titleTr: 'Taproot Adresini Alın ve Fonlayın',
-        titleEn: 'Copy Taproot Address & Fund',
-        descTr: 'Sağ panelde anında üretilen tk1p... (Testnet) veya kt1p... (Mainnet) adresini kopyalayıp KristaTech cüzdanınızdan bu adrese KRISTA gönderin.',
-        descEn: 'Copy the live generated tk1p... or kt1p... Taproot address on the right panel and send KRISTA to it from your wallet.'
+        titleTr: 'Üretilen Adresi Alın ve Fonlayın (Taproot P2TR / Legacy P2SH)',
+        titleEn: 'Copy Contract Address & Fund (Taproot P2TR / Legacy P2SH)',
+        descTr: 'Tek imza / HTLC / zaman kilitli kontratlarda üretilen tk1p... / kt1p... Taproot (P2TR) adresini, BIP-342 Tapscript kuralı gereği OP_CHECKMULTISIG içeren kontratlarda ise birincil Legacy P2SH adresini kopyalayıp KRISTA gönderin.',
+        descEn: 'Copy the generated tk1p... / kt1p... Taproot (P2TR) address for single-sig / HTLC / timelock scripts, or the promoted Legacy P2SH address for OP_CHECKMULTISIG scripts (per BIP-342 Tapscript rules), and fund it.'
       },
       {
         num: 4,
@@ -546,11 +546,13 @@ export const SERVICE_HOWTO_GUIDES: ServiceHowToGuide[] = [
     ],
     notesTr: [
       'KRISTA v1.5.9.0 (Protokol 70983, KTDIP3) 0xb4/0xb5 özel opcode kullanmaz (bunlar OP_NOP5/OP_NOP6’dır); coin-lock-miner ve pow-miner standart <PubKey> OP_DROP / 3xOP_DROP + CLTV + P2PKH dizisine derlenir.',
-      'Dual-Track komite kotaları: 7 Masternode (4.200 KRISTA) + 1 Coin-Lock (250 KRISTA, 100-blok olgunluk) + 2 Fonlu 10 KRISTA PoW-Lock + Blok 2.500+ kalıcı 1 Open-Entry PoW (0 KRISTA, 240-anahtar 15-bit HashX11KVS); Adil VRF koordinatör ağırlıkları 4.200 : 250 : 10 (≥%75 MN tabanı); net havuz %93 (Model D: %35 Pasif MN / %40 Eşit Komite [%40/11] / %15 Üretici [%12+%3] / %10 İmzacı LLMQ) + %7 Dev Fund.'
+      'Dual-Track komite kotaları: 7 Masternode (4.200 KRISTA) + 1 Coin-Lock (250 KRISTA, 100-blok olgunluk) + 2 Fonlu 10 KRISTA PoW-Lock + Blok 2.500+ kalıcı 1 Open-Entry PoW (0 KRISTA, 240-anahtar 15-bit HashX11KVS); Adil VRF koordinatör ağırlıkları 4.200 : 250 : 10 (≥%75 MN tabanı); net havuz %93 (Model D: %35 Pasif MN / %40 Eşit Komite [%40/11] / %15 Üretici [%12 PoM 1.25x α=0.25 + PoL 3x TX_CLTV_TIMELOCK + %3 Koord.] / %10 İmzacı LLMQ) + %7 Dev Fund.',
+      'KTDIP3 (UPGRADE_DIP3=1 tüm ağlarda) ile masternode.conf emekliye ayrılmıştır; yerel takma adlar ve anahtarlar wallet.dat (mnmeta: protx wallet_list / set_alias / remove_meta) içinde tutulur ve tip-driven sıcak düğüm keşfi aktiftir. Cüzdan TX_ADAM_COINLOCK, TX_ADAM_POWLOCK ve TX_CLTV_TIMELOCK harcamalarında BIP-65 nLockTime ve nSequence alanlarını otomatik ayarlar.'
     ],
     notesEn: [
       'KRISTA v1.5.9.0 (Protocol 70983, KTDIP3) does NOT use custom 0xb4/0xb5 opcodes (those are OP_NOP5/OP_NOP6); coin-lock-miner and pow-miner compile to standard <PubKey> OP_DROP / 3xOP_DROP + CLTV + P2PKH CScripts.',
-      'Dual-Track committee quotas: 7 Masternodes (4,200 KRISTA) + 1 Coin-Lock (250 KRISTA, 100-conf inputs) + 2 Funded 10 KRISTA PoW-Lock + 1 permanent Block 2,500+ Open-Entry PoW (0 KRISTA, 240-key 15-bit HashX11KVS); Fair VRF weights 4,200 : 250 : 10 (≥75% MN floor); 93% net pool (Model D: 35% Passive MN / 40% Equal Committee [40%/11] / 15% Producer [12%+3%] / 10% Signer-Only LLMQ) + 7% Dev Fund.'
+      'Dual-Track committee quotas: 7 Masternodes (4,200 KRISTA) + 1 Coin-Lock (250 KRISTA, 100-conf inputs) + 2 Funded 10 KRISTA PoW-Lock + 1 permanent Block 2,500+ Open-Entry PoW (0 KRISTA, 240-key 15-bit HashX11KVS); Fair VRF weights 4,200 : 250 : 10 (≥75% MN floor); 93% net pool (Model D: 35% Passive MN / 40% Equal Committee [40%/11] / 15% Producer [12% PoM 1.25x α=0.25 + PoL 3x TX_CLTV_TIMELOCK + 3% Coord] / 10% Signer-Only LLMQ) + 7% Dev Fund.',
+      'Under KTDIP3 (UPGRADE_DIP3=1 across Mainnet, Testnet & Regtest), legacy masternode.conf is retired into wallet.dat mnmeta (protx wallet_list / set_alias / remove_meta) with tip-driven hot node discovery, and the wallet automatically populates BIP-65 CLTV nLockTime/nSequence when spending TX_ADAM_COINLOCK, TX_ADAM_POWLOCK, or TX_CLTV_TIMELOCK outputs.'
     ]
   }
 ]
@@ -604,12 +606,12 @@ export const PRACTICAL_RECIPES: PracticalRecipe[] = [
       'Pick a future unlock date (e.g. 1 year from now) on the calendar.'
     ],
     spendStepsTr: [
-      'Sahip Harcaması (Yol 1 - IF): Zaman kilidi beklemeden istediğiniz an kendi imzanızla harcayarak süreyi yenileyebilirsiniz.',
-      'Mirasçı Harcaması (Yol 2 - ELSE): Belirlenen tarih geçtikten sonra mirasçı kendi imzası ve nLockTime ile fonları teslim alır.'
+      'Sahip Harcaması (Yol 1 - IF): Zaman kilidi beklemeden doğrudan <Owner_Sig> imzasıyla harcayarak süreyi yenileyebilirsiniz (Taproot P2TR uyumludur).',
+      'Mirasçı Harcaması (Yol 2 - ELSE): Belirlenen tarih geçtikten sonra mirasçı <Heir_Sig> ve OP_0 (ELSE bayrağı) + nLockTime ile fonları teslim alır.'
     ],
     spendStepsEn: [
-      'Owner Spend (Path 1 - IF): Spend anytime without waiting for the timelock.',
-      'Heir Spend (Path 2 - ELSE): After the unlock date passes, the heir claims with their signature and nLockTime.'
+      'Owner Spend (Path 1 - IF): Spend anytime directly with <Owner_Sig> without waiting for the timelock (fully Taproot P2TR compatible).',
+      'Heir Spend (Path 2 - ELSE): After the unlock date passes, the heir claims with <Heir_Sig>, OP_0 (ELSE branch), and nLockTime.'
     ]
   },
   {
@@ -618,25 +620,25 @@ export const PRACTICAL_RECIPES: PracticalRecipe[] = [
     templateId: 'real-estate-escrow',
     titleTr: 'Alıcı, Satıcı ve Hakemli E-Ticaret Escrow Kontratı',
     titleEn: 'Buyer, Seller & Arbiter Commercial Escrow',
-    scenarioTr: 'Ticari alışverişte ürün teslim edilene kadar para kontratta kilitlenir. Herhangi 2 taraf (Alıcı+Satıcı veya Hakem+Alıcı/Satıcı) anlaştığında ödeme serbest kalır.',
-    scenarioEn: 'Funds are locked during a trade. Any 2 of the 3 parties (Buyer+Seller, or Arbiter+Victim) can sign to release or refund the payment.',
+    scenarioTr: 'Ticari alışverişte ürün teslim edilene kadar para kontratta kilitlenir. Herhangi 2 taraf (Alıcı+Satıcı veya Hakem+Alıcı/Satıcı) anlaştığında ödeme serbest kalır (BIP-342 uyarınca 2-of-3 çoklu imza Legacy P2SH üzerinden fonlanır).',
+    scenarioEn: 'Funds are locked during a trade. Any 2 of the 3 parties (Buyer+Seller, or Arbiter+Victim) can sign to release or refund the payment (funded via Legacy P2SH per BIP-342 OP_CHECKMULTISIG rules).',
     setupStepsTr: [
       'Şablonlardan "Ticari Escrow (2-of-3 + Zaman Aşımı İadesi)" şablonunu seçin.',
       'Alıcıya "👤 Alice", Satıcıya "👤 Bob", Hakeme "⚖️ Hakem" anahtarlarını atayın.',
-      'Hakem bile ulaşılabilir olmazsa Alıcının parasını kurtarması için İade Zaman Kilidini (+30 Gün) ayarlayın.'
+      'Hakem bile ulaşılabilir olmazsa Alıcının parasını kurtarması için İade Zaman Kilidini (+30 Gün) ayarlayın ve üretilen Legacy P2SH adresini fonlayın.'
     ],
     setupStepsEn: [
       'Select the "Commercial Escrow (2-of-3 + Timeout Refund)" template.',
       'Assign "👤 Alice" (Buyer), "👤 Bob" (Seller), and "⚖️ Arbiter".',
-      'Set the fallback refund timelock (+30 Days) so the Buyer can recover funds if everyone disappears.'
+      'Set the fallback refund timelock (+30 Days) so the Buyer can recover funds if everyone disappears, and fund the generated Legacy P2SH address.'
     ],
     spendStepsTr: [
-      'Normal Teslimat (Yol 1 - IF): Alıcı ve Satıcı (veya anlaşmazlıkta Hakem + haklı taraf) 2 imza sunarak ödemeyi tamamlar.',
-      'Zaman Aşımı Kurtarma (Yol 2 - ELSE): 30 gün boyunca işlem çözülmezse Alıcı tek imzayla parasını geri çeker.'
+      'Normal Teslimat (Yol 1 - IF, P2SH): OP_0 <Sig1> <Sig2> sunarak 2-of-3 IF koşulunu doğrudan onaylayın.',
+      'Zaman Aşımı Kurtarma (Yol 2 - ELSE, P2SH): 30 gün boyunca işlem çözülmezse <Buyer_Sig> OP_0 OP_0 OP_0 (IF çoklu imza ifadesini geçmek için 3 adet OP_0) + nLockTime ile Alıcı parasını geri çeker.'
     ],
     spendStepsEn: [
-      'Normal Settlement (Path 1 - IF): Any 2 of 3 parties sign to release funds.',
-      'Timeout Recovery (Path 2 - ELSE): After 30 days, Buyer recovers funds with a single signature.'
+      'Normal Settlement (Path 1 - IF, P2SH): Push OP_0 <Sig1> <Sig2> to satisfy the 2-of-3 IF expression directly.',
+      'Timeout Recovery (Path 2 - ELSE, P2SH): After 30 days, Buyer recovers funds via <Buyer_Sig> OP_0 OP_0 OP_0 (three OP_0 items to fail-through 2-of-3 multisig under NULLFAIL) and nLockTime.'
     ]
   }
 ]

@@ -15,6 +15,7 @@ import {
   isValidKristaAddress,
   escapeShellSingleQuote,
   MAX_MESCAL_INPUT_LENGTH,
+  MAX_SCRIPT_ELEMENT_SIZE,
   DEFAULT_TAPROOT_INTERNAL_KEY,
   OPCODES,
   pushInt64,
@@ -37,6 +38,7 @@ import {
   DEFAULT_KRISTA_RPC_PORTS,
   KRISTA_CORE_SUBVERSION,
   KRISTA_PROTOCOL_VERSION,
+  KRISTA_CONSENSUS_UPGRADES_DEFAULT,
   getRpcConfig
 } from '../server/utils/rpc.ts'
 import {
@@ -129,9 +131,14 @@ describe('2. Security Validation & Sanitization Helpers', () => {
   it('validates compressed and uncompressed secp256k1 public keys strictly', () => {
     assert.equal(isValidPubkeyHex(DEMO_KEYS.alicePub), true)
     assert.equal(isValidPubkeyHex(DEMO_KEYS.davePub), true)
-    // Uncompressed 65-byte pubkey starting with 04
-    const uncompressed = '04' + 'ab'.repeat(64)
+    // Valid uncompressed 65-byte secp256k1 point (1*G) starting with 04
+    const uncompressed =
+      '0479be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8'
     assert.equal(isValidPubkeyHex(uncompressed), true)
+
+    // Off-curve synthetic pubkeys must be rejected just like CPubKey::IsFullyValid()
+    assert.equal(isValidPubkeyHex('03de76ef1234a567bcde0123ef5678cd12345678ab12345678cd12345678ef1237'), false)
+    assert.equal(isValidPubkeyHex('04' + 'ab'.repeat(64)), false)
 
     // Invalid prefix (05 or 00) on 33-byte key must be rejected
     assert.equal(isValidPubkeyHex('05' + DEMO_KEYS.alicePub.slice(2)), false)
@@ -399,7 +406,7 @@ describe('5. Static Security Auditor (analyzeMescalJson)', () => {
         {
           type: 'condition',
           role: 'if-condition',
-          expressions: [],
+          expressions: [{ type: 'basic', role: 'hash160', mode: 'htlc-equal', hash: DEMO_KEYS.secretHash160 }],
           true: [{ type: 'basic', role: 'check-signature-verification', pubkey: DEMO_KEYS.alicePub }],
           false: [{ type: 'basic', role: 'check-signature-verification', pubkey: DEMO_KEYS.bobPub }]
         }
@@ -885,7 +892,8 @@ describe('11. KristaTech Core v1.5.9.0 (Protocol 70983) Sync & Consensus Hardeni
         {
           type: 'basic',
           role: 'coin-lock-miner',
-          pubkey: '04' + 'ab'.repeat(64),
+          pubkey:
+            '0479be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8',
           time: 2900,
           'pubkey-hash': DEMO_KEYS.aliceHash160
         }
@@ -981,5 +989,186 @@ describe('11. KristaTech Core v1.5.9.0 (Protocol 70983) Sync & Consensus Hardeni
     assert.equal(compileMescal({ type: 'contract', actions: [{ type: 'basic', role: 'lock-time', time: 4294967296 }] }).valid, false)
     assert.equal(compileMescal({ type: 'contract', actions: [{ type: 'basic', role: 'lock-time', time: 0 }] }).valid, true)
     assert.equal(compileMescal({ type: 'contract', actions: [{ type: 'basic', role: 'lock-time', time: 4294967295 }] }).valid, true)
+  })
+})
+
+describe('12. KristaTech Core v1.5.9.0+ Faz 2/3 Hardening, BIP-342 Tapscript & KTDIP3 Sync', () => {
+  it('recognizes BIP-342 OP_CODESEPARATOR (0xab), OP_CHECKSIGADD (0xba), and 520-byte leaf constant', () => {
+    assert.equal(OPCODES.OP_CODESEPARATOR, 0xab)
+    assert.equal(OPCODES.OP_CHECKSIGADD, 0xba)
+    assert.equal(MAX_SCRIPT_ELEMENT_SIZE, 520)
+    assert.equal(scriptToAsm('abba'), 'OP_CODESEPARATOR OP_CHECKSIGADD')
+  })
+
+  it('enforces Faz 2 compiler rejections (off-curve pubkeys, 4B CScriptNum bounds, non-empty expressions/branches/actions, verify boolean, 1..20 multisig)', () => {
+    // Off-curve pubkey rejected
+    assert.equal(
+      compileMescal({
+        type: 'contract',
+        actions: [
+          {
+            type: 'basic',
+            role: 'check-signature-verification',
+            pubkey: '03de76ef1234a567bcde0123ef5678cd12345678ab12345678cd12345678ef1237'
+          }
+        ]
+      }).valid,
+      false
+    )
+
+    // 4-byte CScriptNum range [-2147483647, 2147483647]
+    assert.equal(compileMescal({ type: 'contract', actions: [{ type: 'basic', role: 'number', value: 2147483648 }] }).valid, false)
+    assert.equal(compileMescal({ type: 'contract', actions: [{ type: 'basic', role: 'number', value: -2147483648 }] }).valid, false)
+    assert.equal(compileMescal({ type: 'contract', actions: [{ type: 'basic', role: 'number', value: 2147483647 }] }).valid, true)
+    assert.equal(compileMescal({ type: 'contract', actions: [{ type: 'basic', role: 'number', value: -2147483647 }] }).valid, true)
+
+    // Empty actions / empty expressions / empty true+false / non-boolean verify rejected
+    assert.equal(compileMescal({ type: 'contract', actions: [] }).valid, false)
+    assert.equal(
+      compileMescal({
+        type: 'contract',
+        actions: [
+          {
+            type: 'condition',
+            role: 'if-condition',
+            expressions: [],
+            true: [{ type: 'basic', role: 'number', value: 1 }]
+          }
+        ]
+      }).valid,
+      false
+    )
+    assert.equal(
+      compileMescal({
+        type: 'contract',
+        actions: [
+          {
+            type: 'condition',
+            role: 'if-condition',
+            expressions: [{ type: 'basic', role: 'number', value: 1 }],
+            true: [],
+            false: []
+          }
+        ]
+      }).valid,
+      false
+    )
+    assert.equal(
+      compileMescal({
+        type: 'contract',
+        actions: [
+          {
+            type: 'basic',
+            role: 'check-signature-verification',
+            verify: 'yes',
+            pubkey: DEMO_KEYS.alicePub
+          }
+        ]
+      }).valid,
+      false
+    )
+
+    // multi-signature supports 1 <= m <= n <= 20 and rejects n = 21
+    const keys17 = Array.from({ length: 17 }, (_, idx) =>
+      idx % 2 === 0 ? DEMO_KEYS.alicePub : DEMO_KEYS.bobPub
+    )
+    const ms17 = compileMescal({
+      type: 'contract',
+      actions: [{ type: 'basic', role: 'multi-signature', m: 2, n: 17, pubkeys: keys17 }]
+    })
+    assert.equal(ms17.valid, true, ms17.error)
+    const dec17 = decompileMescal(ms17.scriptHex)
+    assert.equal(dec17.valid, true, dec17.error)
+    assert.equal(dec17.contract?.actions[0]?.role, 'multi-signature')
+    assert.equal(dec17.contract?.actions[0]?.n, 17)
+
+    const keys21 = Array.from({ length: 21 }, () => DEMO_KEYS.alicePub)
+    assert.equal(
+      compileMescal({
+        type: 'contract',
+        actions: [{ type: 'basic', role: 'multi-signature', m: 2, n: 21, pubkeys: keys21 }]
+      }).valid,
+      false
+    )
+  })
+
+  it('enforces BIP-342 Tapscript spendability & P2SH fallback for OP_CHECKMULTISIG and >520B scripts', () => {
+    const htlcJson = applyTemplateParams('htlc-atomic-swap', {})
+    const htlcRes = compileMescal(htlcJson, 'testnet')
+    assert.equal(htlcRes.valid, true, htlcRes.error)
+    assert.equal(htlcRes.taproot.spendable, true)
+    assert.equal(htlcRes.recommendedAddressType, 'taproot')
+
+    const dmsJson = applyTemplateParams('dead-mans-switch', {})
+    const dmsRes = compileMescal(dmsJson, 'testnet')
+    assert.equal(dmsRes.valid, true, dmsRes.error)
+    assert.equal(dmsRes.taproot.spendable, true)
+    assert.equal(dmsRes.recommendedAddressType, 'taproot')
+
+    const boardJson = applyTemplateParams('board-multisig', {})
+    const boardRes = compileMescal(boardJson, 'testnet')
+    assert.equal(boardRes.valid, true, boardRes.error)
+    assert.equal(boardRes.taproot.spendable, false)
+    assert.equal(boardRes.recommendedAddressType, 'p2sh')
+    assert.match(boardRes.taproot.unsupportedReason || '', /OP_CHECKMULTISIG/)
+    assert.ok(boardRes.warnings.some(w => w.code === 'TAPSCRIPT_MULTISIG_P2SH_REQUIRED'))
+
+    // 16 x check-signature-verification = 16 * 35 = 560 bytes > 520-byte BIP-342 leaf limit
+    const oversized = compileMescal({
+      type: 'contract',
+      actions: Array.from({ length: 16 }, () => ({
+        type: 'basic',
+        role: 'check-signature-verification',
+        verify: false,
+        pubkey: DEMO_KEYS.alicePub
+      }))
+    })
+    assert.equal(oversized.valid, true, oversized.error)
+    assert.ok(oversized.byteSize > 520)
+    assert.equal(oversized.taproot.spendable, false)
+    assert.equal(oversized.recommendedAddressType, 'p2sh')
+    assert.match(oversized.taproot.unsupportedReason || '', /520 bytes/)
+    assert.ok(oversized.warnings.some(w => w.code === 'TAPSCRIPT_MAX_ELEMENT_SIZE'))
+  })
+
+  it('verifies all 24 MESCAL_TEMPLATES use non-empty if-condition expressions and compile/decompile cleanly', () => {
+    function assertNoEmptyIfExpressions(node: any, ctx: string) {
+      if (!node || typeof node !== 'object') return
+      if (Array.isArray(node)) {
+        for (const item of node) assertNoEmptyIfExpressions(item, ctx)
+        return
+      }
+      if (node.type === 'condition' && node.role === 'if-condition') {
+        assert.ok(Array.isArray(node.expressions) && node.expressions.length > 0, `Empty expressions in ${ctx}`)
+      }
+      if (node.actions) assertNoEmptyIfExpressions(node.actions, ctx)
+      if (node.true) assertNoEmptyIfExpressions(node.true, ctx)
+      if (node.false) assertNoEmptyIfExpressions(node.false, ctx)
+    }
+
+    assert.equal(MESCAL_TEMPLATES.length, 24)
+    for (const tpl of MESCAL_TEMPLATES) {
+      assertNoEmptyIfExpressions(tpl.mescalJson, `tpl.mescalJson:${tpl.id}`)
+      const applied = applyTemplateParams(tpl.id, {})
+      assertNoEmptyIfExpressions(applied, `applyTemplateParams:${tpl.id}`)
+      const compiled = compileMescal(applied, 'testnet')
+      assert.equal(compiled.valid, true, `Compile failed for ${tpl.id}: ${compiled.error}`)
+      const dec = decompileMescal(compiled.scriptHex)
+      assert.equal(dec.valid, true, `Decompile failed for ${tpl.id}: ${dec.error}`)
+    }
+  })
+
+  it('exposes KTDIP3 (UPGRADE_DIP3=1 on mainnet/testnet/regtest), Fairness, Model D & Stake Min Depth v2 upgrade gates', () => {
+    for (const net of ['mainnet', 'testnet', 'regtest'] as const) {
+      const gates = KRISTA_CONSENSUS_UPGRADES_DEFAULT[net]
+      const byName = new Map(gates.map(g => [g.name, g]))
+      assert.equal(byName.get('DIP3')?.activationHeight, 1, `Expected DIP3=1 on ${net}`)
+      assert.equal(byName.get('Fairness')?.activationHeight, 1, `Expected Fairness=1 on ${net}`)
+      assert.equal(byName.get('Hardening v1')?.activationHeight, 1)
+      assert.equal(byName.get('Hardening v2')?.activationHeight, 1)
+      assert.ok(byName.has('Model D'), `Expected Model D on ${net}`)
+    }
+    const mainStakeV2 = KRISTA_CONSENSUS_UPGRADES_DEFAULT.mainnet.find(g => g.name === 'Stake Min Depth v2')
+    assert.equal(mainStakeV2?.activationHeight, 5001)
   })
 })

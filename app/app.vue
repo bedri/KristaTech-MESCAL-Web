@@ -898,13 +898,32 @@
               </div>
 
               <template v-if="compileResult?.valid">
-                <!-- Prominent Taproot Contract Address Card -->
+                <!-- BIP-342 Tapscript Notice when Multisig or >520B forces Legacy P2SH -->
+                <div
+                  v-if="compileResult.taproot?.spendable === false"
+                  class="px-3.5 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/35 text-xs text-amber-300 flex items-start gap-2"
+                >
+                  <UIcon name="i-lucide-alert-triangle" class="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />
+                  <span class="leading-relaxed">
+                    {{
+                      locale === 'tr'
+                        ? 'BIP-342 Tapscript kuralı gereği bu kontrat (OP_CHECKMULTISIG veya >520 bayt betik) Taproot (P2TR) ile harcanamaz. Fonlama ve harcama için aşağıdaki Legacy P2SH adresini kullanın.'
+                        : 'Under BIP-342 Tapscript rules (OP_CHECKMULTISIG disabled or >520B script), this contract is not Taproot-spendable. Fund and spend using the Legacy P2SH address below.'
+                    }}
+                  </span>
+                </div>
+
+                <!-- Prominent Primary Contract Address Card (P2TR when spendable, P2SH when BIP-342 restricted) -->
                 <div class="krista-elevated p-4 space-y-3 border border-[#7695CD]/40">
                   <div class="flex items-start justify-between gap-3">
                     <div class="min-w-0 flex-1 space-y-1.5">
                       <div class="flex items-center justify-between gap-2">
                         <span class="text-xs font-bold text-[#F5897C]">
-                          Taproot (P2TR) {{ t('contractAddress') }}
+                          {{
+                            compileResult.taproot?.spendable === false
+                              ? `Legacy P2SH ${t('contractAddress')}`
+                              : `Taproot (P2TR) ${t('contractAddress')}`
+                          }}
                         </span>
                         <button
                           type="button"
@@ -915,20 +934,29 @@
                         </button>
                       </div>
                       <div class="font-mono text-xs sm:text-[13px] font-semibold break-all select-all leading-relaxed">
-                        {{ compileResult.taproot.address }}
+                        {{
+                          compileResult.taproot?.spendable === false
+                            ? compileResult.p2shAddress
+                            : compileResult.taproot.address
+                        }}
                       </div>
                     </div>
 
                     <img
                       v-if="showQrPreview"
-                      :src="`/api/qr?text=${encodeURIComponent(compileResult.taproot.address)}`"
-                      alt="Taproot Contract Address QR"
+                      :src="`/api/qr?text=${encodeURIComponent(
+                        compileResult.taproot?.spendable === false
+                          ? compileResult.p2shAddress
+                          : compileResult.taproot.address
+                      )}`"
+                      alt="Contract Address QR"
                       class="w-16 h-16 rounded-xl border border-[var(--border-card)] bg-white p-1 shrink-0"
                     />
                   </div>
 
                   <div class="flex items-center gap-2">
                     <button
+                      v-if="compileResult.taproot?.spendable !== false"
                       type="button"
                       @click="copyText(compileResult.taproot.address, 'Taproot Address')"
                       class="flex-1 py-2.5 px-4 rounded-xl text-xs font-bold cursor-pointer transition-all flex items-center justify-center gap-2"
@@ -953,13 +981,48 @@
                     </button>
 
                     <button
-                      v-if="isDevMode"
+                      v-else
+                      type="button"
+                      @click="copyText(compileResult.p2shAddress, 'P2SH Address')"
+                      class="flex-1 py-2.5 px-4 rounded-xl text-xs font-bold cursor-pointer transition-all flex items-center justify-center gap-2"
+                      :class="
+                        copiedLabel === 'P2SH Address'
+                          ? 'bg-emerald-500 text-white'
+                          : 'bg-[#7695CD] hover:bg-[#5778b8] text-white shadow-xs'
+                      "
+                    >
+                      <UIcon :name="copiedLabel === 'P2SH Address' ? 'i-lucide-check' : 'i-lucide-copy'" class="w-4 h-4" />
+                      <span>
+                        {{
+                          copiedLabel === 'P2SH Address'
+                            ? locale === 'tr'
+                              ? 'P2SH Kopyalandı ✓'
+                              : 'P2SH Copied ✓'
+                            : locale === 'tr'
+                              ? 'P2SH Adresini Kopyala'
+                              : 'Copy P2SH Address'
+                        }}
+                      </span>
+                    </button>
+
+                    <button
+                      v-if="isDevMode && compileResult.taproot?.spendable !== false"
                       type="button"
                       @click="copyText(compileResult.p2shAddress, 'P2SH Address')"
                       class="py-2.5 px-3 rounded-xl text-xs font-semibold border border-[var(--border-card)] bg-[var(--bg-card)] hover:border-[#7695CD] cursor-pointer shrink-0"
                       :title="`Legacy P2SH: ${compileResult.p2shAddress}`"
                     >
                       {{ copiedLabel === 'P2SH Address' ? 'P2SH ✓' : locale === 'tr' ? 'P2SH Kopyala' : 'Copy P2SH' }}
+                    </button>
+
+                    <button
+                      v-else-if="isDevMode"
+                      type="button"
+                      @click="copyText(compileResult.taproot.address, 'Taproot Address')"
+                      class="py-2.5 px-3 rounded-xl text-xs font-semibold border border-[var(--border-card)] bg-[var(--bg-card)] hover:border-[#7695CD] cursor-pointer shrink-0"
+                      :title="compileResult.taproot.unsupportedReason"
+                    >
+                      {{ copiedLabel === 'Taproot Address' ? 'P2TR ✓' : 'P2TR (Salt Commitment)' }}
                     </button>
                   </div>
                 </div>
@@ -1908,13 +1971,13 @@
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
               <div class="krista-elevated p-3 space-y-1">
                 <div class="font-bold text-[#F5897C]">
-                  {{ locale === 'tr' ? 'Dual-Track Komite & Adil VRF (7+1+3)' : 'Dual-Track Committee & Fair VRF (7+1+3)' }}
+                  {{ locale === 'tr' ? 'KTDIP3 (wallet.dat mnmeta) & Dual-Track (7+1+3)' : 'KTDIP3 (wallet.dat mnmeta) & Dual-Track (7+1+3)' }}
                 </div>
                 <p class="text-[11px] text-[var(--text-muted)] leading-relaxed">
                   {{
                     locale === 'tr'
-                      ? 'KTDIP3: 7 Masternode (4.200 KRISTA) + 1 Coin-Lock (250 KRISTA) + 2 Fonlu 10 KRISTA PoW + Blok 2.500+ kalıcı 1 adet 0 KRISTA Open-Entry PoW. Adil VRF ağırlıkları: 4.200 : 250 : 10 (≥%75 MN tabanı).'
-                      : 'KTDIP3: 7 Masternodes (4,200 KRISTA) + 1 Coin-Lock (250 KRISTA) + 2 Funded 10 KRISTA PoW + 1 permanent Block 2,500+ 0 KRISTA Open-Entry PoW. Fair VRF weights: 4,200 : 250 : 10 (≥75% MN floor).'
+                      ? 'UPGRADE_DIP3=1 (Mainnet/Testnet/Regtest); masternode.conf wallet.dat (mnmeta: protx wallet_list/set_alias/remove_meta) içine taşındı + tip-driven sıcak düğüm keşfi. Dual-Track (7 MN + 1 Coin-Lock + 2 Fonlu + 1 Open PoW), Adil VRF 4.200:250:10 (≥%75 MN).'
+                      : 'UPGRADE_DIP3=1 (Mainnet/Testnet/Regtest); masternode.conf retired into wallet.dat mnmeta (protx wallet_list/set_alias/remove_meta) + tip-driven hot node discovery. Dual-Track (7 MN + 1 Coin-Lock + 2 Funded + 1 Open PoW), Fair VRF 4,200:250:10 (≥75% MN).'
                   }}
                 </p>
               </div>
@@ -1926,62 +1989,99 @@
                 <p class="text-[11px] text-[var(--text-muted)] leading-relaxed">
                   {{
                     locale === 'tr'
-                      ? '210M tavan, 0 premine (%93 net + %7 Dev Fund). Model D: %35 Pasif MN / %40 Eşit Komite (%40/11) / %15 Üretici (%12 Staker [PoM 1.25x, PoL 3x, PoB 6x] + %3 Koord.) / %10 İmzacı LLMQ (3/5–8/15); boşlar %50 yakım + %50 Hazine.'
-                      : '210M cap, 0 premine (93% net + 7% Dev Fund). Model D: 35% Passive MN / 40% Equal Committee (40%/11) / 15% Producer (12% Staker [PoM 1.25x, PoL 3x, PoB 6x] + 3% Coord) / 10% Signer-Only LLMQ (3/5–8/15); unclaimed 50% burn + 50% Treasury.'
+                      ? '210M tavan, 0 premine, 17 KRISTA (-%2,15/90g), %93 net + %7 Dev Fund. Model D: %35 Pasif MN / %40 Eşit Komite (%40/11) / %15 Üretici (%12 Staker [PoM 1.25x α=0.25, PoL 3x TX_CLTV_TIMELOCK, PoB 6x] + %3 Koord.) / %10 İmzacı LLMQ.'
+                      : '210M cap, 0 premine, 17 KRISTA (-2.15%/90d), 93% net + 7% Dev Fund. Model D: 35% Passive MN / 40% Equal Committee (40%/11) / 15% Producer (12% Staker [PoM 1.25x alpha=0.25, PoL 3x TX_CLTV_TIMELOCK, PoB 6x] + 3% Coord) / 10% Signer-Only LLMQ.'
                   }}
                 </p>
               </div>
 
               <div class="krista-elevated p-3 space-y-1">
                 <div class="font-bold text-emerald-400">
-                  {{ locale === 'tr' ? 'Madenci Kayıt Kuralları & HashX11KVS' : 'Miner Registration Rules & HashX11KVS' }}
+                  {{ locale === 'tr' ? 'Madenci Kayıt Kuralları & BIP-65 CLTV Cüzdan' : 'Miner Rules & BIP-65 CLTV Wallet Spending' }}
                 </div>
                 <p class="text-[11px] text-[var(--text-muted)] leading-relaxed">
                   {{
                     locale === 'tr'
-                      ? '33-bayt sıkıştırılmış PubKey (= PubKeyHash), blok yüksekliği CLTV < 500M (+2880..+5760, 100-blok UTXO). PoW: 240-anahtar 15-bit HashX11KVS (Testnet 13-bit), 4B LE Nonce, 32B Challenge.'
-                      : '33B compressed PubKey (= PubKeyHash), block-height CLTV < 500M (+2880..+5760, 100-conf UTXO). PoW: 240-key 15-bit HashX11KVS (13b Testnet), 4B LE Nonce, 32B Challenge.'
+                      ? '33B sıkıştırılmış PubKey (= PubKeyHash), <500M blok CLTV (+2880..+5760, 100-blok UTXO). PoW: 240-anahtar 15-bit HashX11KVS, 4B LE Nonce, 32B Challenge. Cüzdan TX_ADAM_COINLOCK/POWLOCK/TX_CLTV_TIMELOCK için otomatik BIP-65 nLockTime/nSequence üretir.'
+                      : '33B compressed PubKey (= PubKeyHash), <500M block CLTV (+2880..+5760, 100-conf UTXO). PoW: 240-key 15-bit HashX11KVS, 4B LE Nonce, 32B Challenge. Wallet auto-sets BIP-65 CLTV nLockTime/nSequence on TX_ADAM_COINLOCK/POWLOCK/TX_CLTV_TIMELOCK.'
                   }}
                 </p>
               </div>
 
               <div class="krista-elevated p-3 space-y-1">
                 <div class="font-bold text-[#F5897C]">
-                  {{ locale === 'tr' ? 'SEC-10 Devre Dışı Legacy Opcode’lar' : 'SEC-10 Disabled Legacy Opcodes' }}
+                  {{ locale === 'tr' ? 'SEC-10 & Faz 2/3 Konsensüs Güvenliği' : 'SEC-10 & Phase 2/3 Hardening' }}
                 </div>
                 <p class="text-[11px] text-[var(--text-muted)] leading-relaxed">
                   {{
                     locale === 'tr'
-                      ? 'OP_MLOAD, OP_MSTORE, OP_SLOAD, OP_SSTORE, OP_PUBLISH, OP_RUN ve OP_UPDATE_STATUS kalıcı olarak kapalıdır (SCRIPT_ERR_DISABLED_OPCODE); 0xb4/0xb5 yalnızca OP_NOP5/OP_NOP6’dır.'
-                      : 'OP_MLOAD, OP_MSTORE, OP_SLOAD, OP_SSTORE, OP_PUBLISH, OP_RUN, OP_UPDATE_STATUS are permanently disabled (SCRIPT_ERR_DISABLED_OPCODE); 0xb4/0xb5 are OP_NOP5/OP_NOP6.'
+                      ? 'OP_MLOAD..OP_UPDATE_STATUS kapalı (SCRIPT_ERR_DISABLED_OPCODE); 0xb4/0xb5 yalnızca OP_NOP5/OP_NOP6. secp256k1 eğri doğrulaması, 4B CScriptNum, zorunlu if-condition expressions[] ve CoinStake BIP-68 CSV etkin.'
+                      : 'OP_MLOAD..OP_UPDATE_STATUS disabled (SCRIPT_ERR_DISABLED_OPCODE); 0xb4/0xb5 are OP_NOP5/OP_NOP6. secp256k1 curve-point checks, 4B CScriptNum bounds, non-empty if-condition expressions, and BIP-68 CSV on CoinStake enforced.'
                   }}
                 </p>
               </div>
 
               <div class="krista-elevated p-3 space-y-1">
                 <div class="font-bold text-[#7695CD]">
-                  {{ locale === 'tr' ? 'Bech32m (BIP-350) & Taproot HRP' : 'Bech32m (BIP-350) & Taproot HRP' }}
+                  {{ locale === 'tr' ? 'Bech32m (BIP-350) & Tapscript (BIP-342)' : 'Bech32m (BIP-350) & Tapscript (BIP-342)' }}
                 </div>
                 <p class="text-[11px] text-[var(--text-muted)] leading-relaxed">
                   {{
                     locale === 'tr'
-                      ? 'SEC-11 ile BIP-350 checksum sabiti 0x2bc830a3 ile hizalıdır. Ağ önekleri: Mainnet kt1p..., Testnet tk1p..., Regtest ktrt1p...'
-                      : 'Aligned with BIP-350 checksum constant 0x2bc830a3 via SEC-11. Network HRPs: Mainnet kt1p..., Testnet tk1p..., Regtest ktrt1p...'
+                      ? 'BIP-350 (0x2bc830a3): kt1p / tk1p / ktrt1p. BIP-342: 1..520B leaf sınırı, 50+scriptSig ağırlık bütçesi, OP_CHECKSIGADD (0xba); OP_CHECKMULTISIG Tapscript’te devre dışı olduğu için çoklu imzada P2SH kullanılır.'
+                      : 'BIP-350 (0x2bc830a3): kt1p / tk1p / ktrt1p. BIP-342: 1..520B leaf limit, 50+scriptSig weight budget, OP_CHECKSIGADD (0xba); OP_CHECKMULTISIG is disabled in Tapscript, so multisig uses Legacy P2SH.'
                   }}
                 </p>
               </div>
 
               <div class="krista-elevated p-3 space-y-1">
                 <div class="font-bold text-amber-400">
-                  {{ locale === 'tr' ? 'OP_RETURN Limiti & Ücret Çarpanı' : 'OP_RETURN Relay Limit & Fee Rule' }}
+                  {{ locale === 'tr' ? 'OP_RETURN Limiti, Ücret & Resmi Portal' : 'OP_RETURN Relay, Fee & Official Portal' }}
                 </div>
                 <p class="text-[11px] text-[var(--text-muted)] leading-relaxed">
                   {{
                     locale === 'tr'
-                      ? 'MAX_OP_RETURN_RELAY = 1024 bayt ve yetkili MN keep-alive ping işlemleri dışındaki OP_RETURN çıktılarında 1000x anti-spam minRelayTxFee çarpanı uygulanır.'
-                      : 'MAX_OP_RETURN_RELAY = 1024 bytes with 1000x anti-spam minRelayTxFee multiplier for OP_RETURN outputs outside authenticated MN keep-alive pings.'
+                      ? 'MAX_OP_RETURN_RELAY = 1024 B (yetkili MN pingleri dışında 1000x minRelayTxFee). Resmi Portal:'
+                      : 'MAX_OP_RETURN_RELAY = 1024 B (1000x minRelayTxFee outside authenticated MN pings). Official Portal:'
                   }}
+                  <a
+                    href="https://krista.kristalteknoloji.com"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="text-[#7695CD] hover:underline font-mono"
+                  >
+                    https://krista.kristalteknoloji.com
+                  </a>
                 </p>
+              </div>
+            </div>
+
+            <!-- Network Upgrade Gates (getblockchaininfo upgrades) -->
+            <div
+              v-if="statusData?.telemetry?.upgrades?.length"
+              class="pt-2 border-t border-[var(--border-card)] space-y-2"
+            >
+              <div class="text-[11px] font-bold text-[var(--text-muted)] uppercase tracking-wider">
+                {{
+                  locale === 'tr'
+                    ? 'Ağ Yükseltme Geçitleri (getblockchaininfo upgrades)'
+                    : 'Network Upgrade Gates (getblockchaininfo upgrades)'
+                }}
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                <span
+                  v-for="ug in statusData.telemetry.upgrades"
+                  :key="ug.name"
+                  :title="ug.info"
+                  class="px-2 py-0.5 rounded-lg text-[10px] font-mono font-semibold border"
+                  :class="
+                    ug.status === 'active'
+                      ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
+                      : 'bg-amber-500/10 border-amber-500/30 text-amber-300'
+                  "
+                >
+                  {{ ug.name }} #{{ ug.activationHeight }} ({{ ug.status }})
+                </span>
               </div>
             </div>
           </div>
@@ -2408,14 +2508,15 @@ const categoryFilters = [
 
 const opcodeDocs = [
   { role: 'lock-time', params: 'inputs[Lock-Until] / time (uint32; <500M blok, >=500M unix)', cscript: '<time> OP_CHECKLOCKTIMEVERIFY OP_DROP' },
-  { role: 'check-signature-verification', params: 'verify: false/true, inputs[Pubkey] / pubkey (33/65B)', cscript: '<pubkey> OP_CHECKSIG (verify:false) | OP_CHECKSIGVERIFY' },
+  { role: 'check-signature-verification', params: 'verify: false/true, inputs[Pubkey] / pubkey (33/65B secp256k1)', cscript: '<pubkey> OP_CHECKSIG (verify:false) | OP_CHECKSIGVERIFY' },
   { role: 'equalverify-checksig', params: 'inputs[PubkeyHash] / pubkey-hash (20B)', cscript: 'OP_DUP OP_HASH160 <hash> OP_EQUALVERIFY OP_CHECKSIG' },
-  { role: 'multi-signature', params: 'inputs[m, Signatures[], n] / m, n, pubkeys[]', cscript: '<m> <pk1>...<pkn> <n> OP_CHECKMULTISIG' },
+  { role: 'multi-signature', params: 'inputs[m, Signatures[], n] (1<=m<=n<=20) — Legacy P2SH (BIP-342 Tapscript’te kapalı)', cscript: '<m> <pk1>...<pkn> <n> OP_CHECKMULTISIG' },
   { role: 'hash160', params: 'mode: htlc-equal | hash-equalverify | cpp-push-hash160, inputs[Hash160]', cscript: 'OP_HASH160 <hash> OP_EQUAL  |  OP_HASH160 <hash> OP_EQUALVERIFY  |  <val> OP_HASH160' },
-  { role: 'if-condition', params: 'expressions[], true[], false[]', cscript: '[expr OP_BOOLAND] OP_IF <true> [OP_ELSE <false>] OP_ENDIF' },
+  { role: 'if-condition', params: 'expressions[] (zorunlu), true[], false[] (en az biri dolu)', cscript: '[expr OP_BOOLAND] OP_IF <true> [OP_ELSE <false>] OP_ENDIF' },
   { role: 'coin-lock-miner', params: '33B compressed PK, Lock-Until (<500M blk), 20B PKH', cscript: '<MinerPK(33B)> OP_DROP <LockBlk> OP_CLTV OP_DROP OP_DUP OP_HASH160 <PKH> OP_EQUALVERIFY OP_CHECKSIG' },
   { role: 'pow-miner', params: '4B LE Nonce (8hex), 32B Challenge (64hex), 33B PK, <500M blk, 20B PKH', cscript: '<Nonce(4B)> <Challenge(32B)> <MinerPK(33B)> 3xOP_DROP <LockBlk> OP_CLTV OP_DROP P2PKH' },
-  { role: 'number / add / sub', params: 'inputs[value] / value (int64)', cscript: '<value> / OP_ADD / OP_SUB / OP_NUMEQUAL / OP_GREATERTHAN' }
+  { role: 'number / add / sub', params: 'inputs[value] / value (4B CScriptNum: -2147483647..2147483647)', cscript: '<value> / OP_ADD / OP_SUB / OP_NUMEQUAL / OP_GREATERTHAN' },
+  { role: 'Tapscript (BIP-342)', params: '<= 520B leaf, 50+scriptSig weight, no OP_CHECKMULTISIG', cscript: 'OP_CHECKSIGADD (0xba) | OP_CODESEPARATOR (0xab)' }
 ]
 
 function detectPersonaLabel(val: any): string {
@@ -2768,8 +2869,9 @@ async function appendVisualBlock() {
     newAct.inputs = [{ name: 'pubkey-hash', type: 'hash160', value: pkh }]
   } else if (r === 'hash160') {
     const h = 'b472a266d0bd89c13706a4132ccfb16f7c3b9fcb'
+    newAct.mode = 'hash-equalverify'
     newAct.hash = h
-    newAct.inputs = [{ name: 'value', type: 'hash160', value: h }]
+    newAct.inputs = [{ name: 'hash160', type: 'hash160', value: h }]
   } else if (r === 'multi-signature') {
     const pks = [
       '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798',
@@ -2781,7 +2883,7 @@ async function appendVisualBlock() {
     newAct.inputs = [
       { name: 'm', type: 'number', value: 2 },
       { name: 'n', type: 'number', value: 2 },
-      ...pks.map(pk => ({ name: 'public-key', type: 'pubkey', value: pk }))
+      { name: 'Signatures', type: 'array', value: pks }
     ]
   } else if (r === 'coin-lock-miner') {
     const pk = '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798'
@@ -2942,6 +3044,7 @@ function onSelectUnlockContract() {
   unlockForm.value.spendAmount = c.amountKrista || 100
   unlockForm.value.scriptHex = c.scriptHex
   unlockForm.value.controlBlockHex = c.taproot?.controlBlock || ''
+  unlockForm.value.appendTaprootScriptPath = c.taproot?.spendable !== false
   selectedUnlockBranchIdx.value = 0
   const firstBranch = c.summary?.branches?.[0]
   if (firstBranch) {
@@ -2972,9 +3075,18 @@ function populateStackFromBranch(branch: any, _branchIdx: number) {
   if (branch.requiresPreimageHash160) {
     items.push({ type: 'preimage_text', value: lastSecretPreimage.value || 'KRISTA2026' })
   } else if (branch.pathLabel?.includes('IF (TRUE)')) {
-    items.push({ type: 'branch_bool', value: 'TRUE' })
+    if (branch.conditionExprKind !== 'checksig' && branch.conditionExprKind !== 'multisig') {
+      items.push({ type: 'branch_bool', value: 'TRUE' })
+    }
   } else if (branch.pathLabel?.includes('ELSE (FALSE)')) {
-    items.push({ type: 'branch_bool', value: 'FALSE' })
+    if (branch.conditionExprKind === 'multisig') {
+      const dummyZeroCount = (branch.conditionExprM || 2) + 1
+      for (let i = 0; i < dummyZeroCount; i++) {
+        items.push({ type: 'number', value: '0' })
+      }
+    } else {
+      items.push({ type: 'branch_bool', value: 'FALSE' })
+    }
   }
   unlockForm.value.stackItems = items
 }
@@ -2985,6 +3097,7 @@ function simulateCompiledBranch(branchIdx = 0) {
   if (compileResult.value?.valid) {
     unlockForm.value.scriptHex = compileResult.value.scriptHex
     unlockForm.value.controlBlockHex = compileResult.value.taproot?.controlBlock || ''
+    unlockForm.value.appendTaprootScriptPath = compileResult.value.taproot?.spendable !== false
     const br = compileResult.value.summary?.branches?.[branchIdx]
     if (br) {
       populateStackFromBranch(br, branchIdx)
@@ -3003,6 +3116,8 @@ function openUnlockWizardWithBranch(inspected: any, branchIdx: number) {
   unlockForm.value.spendAmount = inspected.amountKrista || 100
   unlockForm.value.scriptHex = inspected.decompiled?.scriptHex || ''
   unlockForm.value.controlBlockHex = inspected.decompiled?.taproot?.controlBlock || ''
+  const targetTaproot = inspected.taproot || inspected.decompiled?.taproot
+  unlockForm.value.appendTaprootScriptPath = targetTaproot?.spendable !== false
   const br = inspected.decompiled?.summary?.branches?.[branchIdx]
   if (br) {
     populateStackFromBranch(br, branchIdx)

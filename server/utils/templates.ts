@@ -112,11 +112,11 @@ export const MESCAL_TEMPLATES: MescalTemplateItem[] = [
     descEn: 'Allows instant spending with Cold+Hot keys (2-of-2), or delayed spending with Hot key alone after a cooldown.',
     problemTr: 'Günlük kullanılan sıcak cüzdan çalınırsa saldırgan tüm fonları saniyeler içinde boşaltabilir.',
     problemEn: 'If a daily hot wallet key is compromised, an attacker can drain all funds immediately.',
-    solutionTr: 'IF dalında 2-of-2 (Sıcak + Soğuk) imza ile anında çekim yapılır. ELSE dalında tek sıcak anahtar 7 gün beklemek zorundadır; çalınma durumunda sahibi soğuk anahtarıyla fonu anında kurtarır.',
-    solutionEn: 'IF branch spends immediately with 2-of-2 (Hot+Cold). ELSE branch requires a time-lock for the Hot key alone, giving the owner time to sweep with Cold+Hot.',
-    unlockGuideTr: 'Anında çekim için: OP_0 <Hot_Sig> <Cold_Sig> OP_1. Gecikmeli sıcak çekim için: <Hot_Sig> OP_0 (ve nLockTime >= Kilit).',
-    unlockGuideEn: 'Instant spend: OP_0 <Hot_Sig> <Cold_Sig> OP_1. Delayed hot spend: <Hot_Sig> OP_0 (with nLockTime >= Lock).',
-    cscriptPattern: 'OP_IF 2 <Hot_PK> <Cold_PK> 2 OP_CHECKMULTISIG OP_ELSE <Delay> OP_CLTV OP_DROP <Hot_PK> OP_CHECKSIG OP_ENDIF',
+    solutionTr: 'IF koşulu 2-of-2 (Sıcak + Soğuk) imza ile anında çekimi doğrular (OP_1). ELSE dalında tek sıcak anahtar 7 gün beklemek zorundadır; BIP-342 uyarınca P2SH adres kullanılmalıdır.',
+    solutionEn: 'IF condition verifies 2-of-2 (Hot+Cold) signatures for instant spending (OP_1). ELSE branch enforces a time-lock for the Hot key alone; requires P2SH under BIP-342.',
+    unlockGuideTr: 'Anında çekim (2/2, P2SH): OP_0 <Hot_Sig> <Cold_Sig>. Gecikmeli sıcak çekim: <Hot_Sig> OP_0 OP_0 OP_0 (ve nLockTime >= Kilit).',
+    unlockGuideEn: 'Instant spend (2/2, P2SH): OP_0 <Hot_Sig> <Cold_Sig>. Delayed hot spend: <Hot_Sig> OP_0 OP_0 OP_0 (with nLockTime >= Lock).',
+    cscriptPattern: '2 <Hot_PK> <Cold_PK> 2 OP_CHECKMULTISIG OP_IF OP_1 OP_ELSE <Delay> OP_CLTV OP_DROP <Hot_PK> OP_CHECKSIG OP_ENDIF',
     parameters: [
       {
         key: 'hotPubkey',
@@ -147,8 +147,7 @@ export const MESCAL_TEMPLATES: MescalTemplateItem[] = [
         {
           type: 'condition',
           role: 'if-condition',
-          expressions: [],
-          true: [
+          expressions: [
             {
               type: 'basic',
               role: 'multi-signature',
@@ -157,9 +156,10 @@ export const MESCAL_TEMPLATES: MescalTemplateItem[] = [
               pubkeys: [DEMO_KEYS.alicePub, DEMO_KEYS.bobPub]
             }
           ],
+          true: [{ type: 'basic', role: 'number', value: 1 }],
           false: [
             { type: 'basic', role: 'lock-time', time: 1790000000 },
-            { type: 'basic', role: 'check-signature-verification', pubkey: DEMO_KEYS.alicePub }
+            { type: 'basic', role: 'check-signature-verification', verify: false, pubkey: DEMO_KEYS.alicePub }
           ]
         }
       ]
@@ -179,11 +179,11 @@ export const MESCAL_TEMPLATES: MescalTemplateItem[] = [
     descEn: 'Spend anytime with your primary key, or recover funds via 2-of-3 trusted guardians after a safety time-lock.',
     problemTr: 'Kullanıcı seed kelimelerini kaybederse fonlar sonsuza dek kaybolur; ancak vasilere anında harcama yetkisi vermek de risklidir.',
     problemEn: 'Losing a seed phrase permanently locks funds, yet granting guardians immediate spending power is risky.',
-    solutionTr: 'IF dalı sahibinin tek imzasıyla her an çalışır. ELSE dalı ise yalnızca güvenlik süresi dolduktan sonra 3 vasiden 2’sinin ortak imzasıyla açılır.',
-    solutionEn: 'IF branch allows the owner to spend anytime. ELSE branch requires both a time-lock expiration and 2-of-3 guardian signatures.',
-    unlockGuideTr: 'Normal harcama: <Owner_Sig> OP_1. Vasi kurtarması: OP_0 <G1_Sig> <G2_Sig> OP_0 (ve nLockTime >= Kurtarma Zamanı).',
-    unlockGuideEn: 'Owner spend: <Owner_Sig> OP_1. Guardian recovery: OP_0 <G1_Sig> <G2_Sig> OP_0 (with nLockTime >= Recovery Time).',
-    cscriptPattern: 'OP_IF <Owner_PK> OP_CHECKSIG OP_ELSE <LockTime> OP_CLTV OP_DROP 2 <G1> <G2> <G3> 3 OP_CHECKMULTISIG OP_ENDIF',
+    solutionTr: 'IF koşulu sahibinin imzasını (OP_CHECKSIG) doğrudan sınar ve geçerse OP_1 ile onaylar. ELSE dalı ise zaman kilidi sonrası 2-of-3 vasi imzası gerektirir (BIP-342 uyarınca P2SH adres kullanılmalıdır).',
+    solutionEn: 'IF condition evaluates the owner OP_CHECKSIG and yields OP_1 on match. ELSE branch requires a time-lock expiration plus 2-of-3 guardian signatures (requires P2SH under BIP-342).',
+    unlockGuideTr: 'Normal harcama: <Owner_Sig>. Vasi kurtarması (P2SH): OP_0 <G1_Sig> <G2_Sig> OP_0 (ve nLockTime >= Kurtarma Zamanı).',
+    unlockGuideEn: 'Owner spend: <Owner_Sig>. Guardian recovery (P2SH): OP_0 <G1_Sig> <G2_Sig> OP_0 (with nLockTime >= Recovery Time).',
+    cscriptPattern: '<Owner_PK> OP_CHECKSIG OP_IF OP_1 OP_ELSE <LockTime> OP_CLTV OP_DROP 2 <G1> <G2> <G3> 3 OP_CHECKMULTISIG OP_ENDIF',
     parameters: [
       {
         key: 'ownerPubkey',
@@ -228,8 +228,8 @@ export const MESCAL_TEMPLATES: MescalTemplateItem[] = [
         {
           type: 'condition',
           role: 'if-condition',
-          expressions: [],
-          true: [{ type: 'basic', role: 'check-signature-verification', pubkey: DEMO_KEYS.alicePub }],
+          expressions: [{ type: 'basic', role: 'check-signature-verification', verify: false, pubkey: DEMO_KEYS.alicePub }],
+          true: [{ type: 'basic', role: 'number', value: 1 }],
           false: [
             { type: 'basic', role: 'lock-time', time: 1795000000 },
             {
@@ -258,11 +258,11 @@ export const MESCAL_TEMPLATES: MescalTemplateItem[] = [
     descEn: 'Owner can spend or refresh anytime; if inactive past the heartbeat timestamp, the beneficiary can claim.',
     problemTr: 'Kripto varlıkların vefat veya kaza durumunda aile bireylerine güvenli ve aracısız devredilmesi.',
     problemEn: 'Passing crypto assets to family members trustlessly in the event of incapacitation or death.',
-    solutionTr: 'IF dalı kasa sahibine her zaman açık tutulur. ELSE dalı ise zaman kilidi dolduktan sonra mirasçının açık anahtarına harcama yetkisi verir.',
-    solutionEn: 'IF branch is always spendable by the owner. ELSE branch unlocks for the heir after the inheritance timestamp.',
-    unlockGuideTr: 'Sahip harcaması: <Owner_Sig> OP_1. Mirasçı talebi: <Heir_Sig> OP_0 (nLockTime >= Miras Tarihi).',
-    unlockGuideEn: 'Owner spend: <Owner_Sig> OP_1. Heir claim: <Heir_Sig> OP_0 (with nLockTime >= Inheritance Date).',
-    cscriptPattern: 'OP_IF <Owner_PK> OP_CHECKSIG OP_ELSE <HeartbeatTime> OP_CLTV OP_DROP <Heir_PK> OP_CHECKSIG OP_ENDIF',
+    solutionTr: 'IF koşulu kasa sahibinin OP_CHECKSIG imzasını doğrudan değerlendirir ve OP_1 ile onaylar. ELSE dalı ise zaman kilidi dolduktan sonra mirasçıya yetki verir; tam Taproot (P2TR) uyumludur.',
+    solutionEn: 'IF condition evaluates owner OP_CHECKSIG directly and yields OP_1. ELSE branch unlocks for the heir after the inheritance timestamp; fully Taproot (P2TR) compatible.',
+    unlockGuideTr: 'Sahip harcaması: <Owner_Sig>. Mirasçı talebi: <Heir_Sig> OP_0 (nLockTime >= Miras Tarihi).',
+    unlockGuideEn: 'Owner spend: <Owner_Sig>. Heir claim: <Heir_Sig> OP_0 (with nLockTime >= Inheritance Date).',
+    cscriptPattern: '<Owner_PK> OP_CHECKSIG OP_IF OP_1 OP_ELSE <HeartbeatTime> OP_CLTV OP_DROP <Heir_PK> OP_CHECKSIG OP_ENDIF',
     parameters: [
       {
         key: 'ownerPubkey',
@@ -293,11 +293,11 @@ export const MESCAL_TEMPLATES: MescalTemplateItem[] = [
         {
           type: 'condition',
           role: 'if-condition',
-          expressions: [],
-          true: [{ type: 'basic', role: 'check-signature-verification', pubkey: DEMO_KEYS.alicePub }],
+          expressions: [{ type: 'basic', role: 'check-signature-verification', verify: false, pubkey: DEMO_KEYS.alicePub }],
+          true: [{ type: 'basic', role: 'number', value: 1 }],
           false: [
             { type: 'basic', role: 'lock-time', time: 1800000000 },
-            { type: 'basic', role: 'check-signature-verification', pubkey: DEMO_KEYS.bobPub }
+            { type: 'basic', role: 'check-signature-verification', verify: false, pubkey: DEMO_KEYS.bobPub }
           ]
         }
       ]
@@ -368,11 +368,11 @@ export const MESCAL_TEMPLATES: MescalTemplateItem[] = [
     descEn: 'Releases funds to developer with Investor+Dev approval, or refunds investor after deadline.',
     problemTr: 'Yatırımcılar fonu peşin verdiğinde projenin terk edilmesi riski; geliştiricinin ise ödeme alamama endişesi.',
     problemEn: 'Investors risk rug-pulls when paying upfront, while developers need guaranteed escrowed funds.',
-    solutionTr: 'IF dalı Yatırımcı ve Geliştiricinin 2-of-2 onayıyla Kilometre Taşı ödemesini serbest bırakır. ELSE dalı teslim tarihi geçerse yatırımcıya iade hakkı tanır.',
-    solutionEn: 'IF branch releases funds immediately via 2-of-2 (Dev+Investor). ELSE branch refunds the Investor after the deadline.',
-    unlockGuideTr: 'Milestone onayı: OP_0 <Dev_Sig> <Inv_Sig> OP_1. Yatırımcı iadesi: <Inv_Sig> OP_0 (nLockTime >= Deadline).',
-    unlockGuideEn: 'Milestone release: OP_0 <Dev_Sig> <Inv_Sig> OP_1. Investor refund: <Inv_Sig> OP_0 (with nLockTime >= Deadline).',
-    cscriptPattern: 'OP_IF 2 <Dev_PK> <Inv_PK> 2 OP_CHECKMULTISIG OP_ELSE <Deadline> OP_CLTV OP_DROP <Inv_PK> OP_CHECKSIG OP_ENDIF',
+    solutionTr: 'IF koşulu Yatırımcı ve Geliştiricinin 2-of-2 onayını doğrular ve OP_1 üretir. ELSE dalı teslim tarihi geçerse yatırımcıya iade hakkı tanır (BIP-342 uyarınca P2SH adres kullanılmalıdır).',
+    solutionEn: 'IF condition verifies 2-of-2 (Dev+Investor) approval and yields OP_1. ELSE branch refunds the Investor after the deadline (requires P2SH under BIP-342).',
+    unlockGuideTr: 'Milestone onayı (P2SH): OP_0 <Dev_Sig> <Inv_Sig>. Yatırımcı iadesi: <Inv_Sig> OP_0 OP_0 OP_0 (nLockTime >= Deadline).',
+    unlockGuideEn: 'Milestone release (P2SH): OP_0 <Dev_Sig> <Inv_Sig>. Investor refund: <Inv_Sig> OP_0 OP_0 OP_0 (with nLockTime >= Deadline).',
+    cscriptPattern: '2 <Dev_PK> <Inv_PK> 2 OP_CHECKMULTISIG OP_IF OP_1 OP_ELSE <Deadline> OP_CLTV OP_DROP <Inv_PK> OP_CHECKSIG OP_ENDIF',
     parameters: [
       {
         key: 'devPubkey',
@@ -403,8 +403,7 @@ export const MESCAL_TEMPLATES: MescalTemplateItem[] = [
         {
           type: 'condition',
           role: 'if-condition',
-          expressions: [],
-          true: [
+          expressions: [
             {
               type: 'basic',
               role: 'multi-signature',
@@ -413,9 +412,10 @@ export const MESCAL_TEMPLATES: MescalTemplateItem[] = [
               pubkeys: [DEMO_KEYS.alicePub, DEMO_KEYS.bobPub]
             }
           ],
+          true: [{ type: 'basic', role: 'number', value: 1 }],
           false: [
             { type: 'basic', role: 'lock-time', time: 1792000000 },
-            { type: 'basic', role: 'check-signature-verification', pubkey: DEMO_KEYS.bobPub }
+            { type: 'basic', role: 'check-signature-verification', verify: false, pubkey: DEMO_KEYS.bobPub }
           ]
         }
       ]
@@ -684,11 +684,11 @@ export const MESCAL_TEMPLATES: MescalTemplateItem[] = [
     descEn: 'Subscriber can cancel and withdraw anytime; otherwise the Service Provider can pull payment once the billing period arrives.',
     problemTr: 'Otomatik abonelik ödemelerinde kullanıcının kontrolü kaybetmesi veya maaş ödemelerinin manuel takip zorluğu.',
     problemEn: 'Allowing scheduled recurring/payroll pulls while preserving the subscriber’s unilateral right to cancel before the billing date.',
-    solutionTr: 'IF dalı aboneye her an iptal/çekim hakkı verir. ELSE dalı ise fatura kesim tarihi geldiğinde sağlayıcının imzasıyla tahsilat sağlar.',
-    solutionEn: 'IF branch allows the Subscriber to cancel anytime. ELSE branch allows the Provider to claim after the billing timestamp.',
-    unlockGuideTr: 'Abone iptali: <Subscriber_Sig> OP_1. Sağlayıcı tahsilatı: <Provider_Sig> OP_0 (nLockTime >= Fatura Tarihi).',
-    unlockGuideEn: 'Subscriber cancel: <Subscriber_Sig> OP_1. Provider claim: <Provider_Sig> OP_0 (with nLockTime >= Billing Date).',
-    cscriptPattern: 'OP_IF <Subscriber_PK> OP_CHECKSIG OP_ELSE <BillingDate> OP_CLTV OP_DROP <Provider_PK> OP_CHECKSIG OP_ENDIF',
+    solutionTr: 'IF koşulu abonenin OP_CHECKSIG imzasını doğrular ve OP_1 döndürür. ELSE dalı ise fatura kesim tarihi geldiğinde sağlayıcı tahsilatına izin verir; tam Taproot (P2TR) uyumludur.',
+    solutionEn: 'IF condition evaluates the Subscriber OP_CHECKSIG directly and yields OP_1. ELSE branch allows the Provider to claim after the billing timestamp; fully Taproot (P2TR) compatible.',
+    unlockGuideTr: 'Abone iptali: <Subscriber_Sig>. Sağlayıcı tahsilatı: <Provider_Sig> OP_0 (nLockTime >= Fatura Tarihi).',
+    unlockGuideEn: 'Subscriber cancel: <Subscriber_Sig>. Provider claim: <Provider_Sig> OP_0 (with nLockTime >= Billing Date).',
+    cscriptPattern: '<Subscriber_PK> OP_CHECKSIG OP_IF OP_1 OP_ELSE <BillingDate> OP_CLTV OP_DROP <Provider_PK> OP_CHECKSIG OP_ENDIF',
     parameters: [
       {
         key: 'subscriberPubkey',
@@ -719,11 +719,11 @@ export const MESCAL_TEMPLATES: MescalTemplateItem[] = [
         {
           type: 'condition',
           role: 'if-condition',
-          expressions: [],
-          true: [{ type: 'basic', role: 'check-signature-verification', pubkey: DEMO_KEYS.alicePub }],
+          expressions: [{ type: 'basic', role: 'check-signature-verification', verify: false, pubkey: DEMO_KEYS.alicePub }],
+          true: [{ type: 'basic', role: 'number', value: 1 }],
           false: [
             { type: 'basic', role: 'lock-time', time: 1793000000 },
-            { type: 'basic', role: 'check-signature-verification', pubkey: DEMO_KEYS.bobPub }
+            { type: 'basic', role: 'check-signature-verification', verify: false, pubkey: DEMO_KEYS.bobPub }
           ]
         }
       ]
@@ -743,11 +743,11 @@ export const MESCAL_TEMPLATES: MescalTemplateItem[] = [
     descEn: '2-of-3 multisig among Buyer, Seller, and Notary; automatically refundable to Buyer alone if the deal expires.',
     problemTr: 'Konut ve araç satışlarında tapu devri sırasında paranın güvenli bloke edilmesi ve işlem iptalinde alıcıyı koruma.',
     problemEn: 'Securing purchase funds during title transfer with notary arbitration and automatic buyer refund on deal expiry.',
-    solutionTr: 'IF dalı Alıcı, Satıcı ve Noterden herhangi ikisinin (2-of-3) imzasıyla tamamlanır. ELSE dalı süre sonunda Alıcıya doğrudan iade hakkı verir.',
-    solutionEn: 'IF branch settles with any 2-of-3 (Buyer, Seller, Notary). ELSE branch refunds the Buyer after the closing deadline.',
-    unlockGuideTr: 'Tapu devri onayı: OP_0 <Sig1> <Sig2> OP_1. Süre sonu alıcı iadesi: <Buyer_Sig> OP_0 (nLockTime >= Son Tarih).',
-    unlockGuideEn: 'Closing settlement: OP_0 <Sig1> <Sig2> OP_1. Expiry buyer refund: <Buyer_Sig> OP_0 (with nLockTime >= Closing Deadline).',
-    cscriptPattern: 'OP_IF 2 <Buyer> <Seller> <Notary> 3 OP_CHECKMULTISIG OP_ELSE <Expiry> OP_CLTV OP_DROP <Buyer> OP_CHECKSIG OP_ENDIF',
+    solutionTr: 'IF koşulu Alıcı, Satıcı ve Noterden herhangi ikisinin (2-of-3) imzasıyla OP_1 döndürür. ELSE dalı süre sonunda Alıcıya iade hakkı verir (BIP-342 uyarınca P2SH adres kullanılmalıdır).',
+    solutionEn: 'IF condition evaluates 2-of-3 (Buyer, Seller, Notary) and yields OP_1. ELSE branch refunds the Buyer after the closing deadline (requires P2SH under BIP-342).',
+    unlockGuideTr: 'Tapu devri onayı (P2SH): OP_0 <Sig1> <Sig2>. Süre sonu alıcı iadesi: <Buyer_Sig> OP_0 OP_0 OP_0 (nLockTime >= Son Tarih).',
+    unlockGuideEn: 'Closing settlement (P2SH): OP_0 <Sig1> <Sig2>. Expiry buyer refund: <Buyer_Sig> OP_0 OP_0 OP_0 (with nLockTime >= Closing Deadline).',
+    cscriptPattern: '2 <Buyer> <Seller> <Notary> 3 OP_CHECKMULTISIG OP_IF OP_1 OP_ELSE <Expiry> OP_CLTV OP_DROP <Buyer> OP_CHECKSIG OP_ENDIF',
     parameters: [
       {
         key: 'buyerPubkey',
@@ -785,8 +785,7 @@ export const MESCAL_TEMPLATES: MescalTemplateItem[] = [
         {
           type: 'condition',
           role: 'if-condition',
-          expressions: [],
-          true: [
+          expressions: [
             {
               type: 'basic',
               role: 'multi-signature',
@@ -795,9 +794,10 @@ export const MESCAL_TEMPLATES: MescalTemplateItem[] = [
               pubkeys: [DEMO_KEYS.alicePub, DEMO_KEYS.bobPub, DEMO_KEYS.charliePub]
             }
           ],
+          true: [{ type: 'basic', role: 'number', value: 1 }],
           false: [
             { type: 'basic', role: 'lock-time', time: 1794000000 },
-            { type: 'basic', role: 'check-signature-verification', pubkey: DEMO_KEYS.alicePub }
+            { type: 'basic', role: 'check-signature-verification', verify: false, pubkey: DEMO_KEYS.alicePub }
           ]
         }
       ]
@@ -993,7 +993,7 @@ export const MESCAL_TEMPLATES: MescalTemplateItem[] = [
         {
           type: 'condition',
           role: 'if-condition',
-          expressions: [{ type: 'basic', role: 'check-signature-verification', pubkey: DEMO_KEYS.alicePub }],
+          expressions: [{ type: 'basic', role: 'check-signature-verification', verify: false, pubkey: DEMO_KEYS.alicePub }],
           true: [
             {
               type: 'basic',
@@ -1030,11 +1030,11 @@ export const MESCAL_TEMPLATES: MescalTemplateItem[] = [
     descEn: 'DAO + Investor can deploy capital together, or Investor can unilaterally ragequit and withdraw after the lockup period.',
     problemTr: 'DAO hazinesine katılan yatırımcıların, fonun atıl kalması veya yanlış yönlendirilmesi durumunda çıkış garantisi.',
     problemEn: 'Guaranteeing DAO contributors an exit path if capital remains undeployed after a grace period.',
-    solutionTr: 'IF dalı 2-of-3 DAO Yöneticileri ile yatırım kararı alır. ELSE dalı kilit süresi dolunca yatırımcının tek imzasıyla çıkışına izin verir.',
-    solutionEn: 'IF branch allows 2-of-3 DAO Managers to allocate capital. ELSE branch lets the Investor withdraw solo after the lockup.',
-    unlockGuideTr: 'DAO tahsisi: OP_0 <DAO1_Sig> <DAO2_Sig> OP_1. Yatırımcı Ragequit: <Investor_Sig> OP_0 (nLockTime >= Kilit).',
-    unlockGuideEn: 'DAO allocation: OP_0 <DAO1_Sig> <DAO2_Sig> OP_1. Investor Ragequit: <Investor_Sig> OP_0 (with nLockTime >= Lockup).',
-    cscriptPattern: 'OP_IF 2 <DAO1> <DAO2> <DAO3> 3 OP_CHECKMULTISIG OP_ELSE <GracePeriod> OP_CLTV OP_DROP <Investor_PK> OP_CHECKSIG OP_ENDIF',
+    solutionTr: 'IF koşulu 2-of-3 DAO Yöneticileri imzasını doğrular ve OP_1 üretir. ELSE dalı kilit süresi dolunca yatırımcının tek imzasıyla çıkışına izin verir (BIP-342 uyarınca P2SH adres kullanılmalıdır).',
+    solutionEn: 'IF condition verifies 2-of-3 DAO Managers and yields OP_1. ELSE branch lets the Investor withdraw solo after the lockup (requires P2SH under BIP-342).',
+    unlockGuideTr: 'DAO tahsisi (P2SH): OP_0 <DAO1_Sig> <DAO2_Sig>. Yatırımcı Ragequit: <Investor_Sig> OP_0 OP_0 OP_0 (nLockTime >= Kilit).',
+    unlockGuideEn: 'DAO allocation (P2SH): OP_0 <DAO1_Sig> <DAO2_Sig>. Investor Ragequit: <Investor_Sig> OP_0 OP_0 OP_0 (with nLockTime >= Lockup).',
+    cscriptPattern: '2 <DAO1> <DAO2> <DAO3> 3 OP_CHECKMULTISIG OP_IF OP_1 OP_ELSE <GracePeriod> OP_CLTV OP_DROP <Investor_PK> OP_CHECKSIG OP_ENDIF',
     parameters: [
       {
         key: 'investorPubkey',
@@ -1079,8 +1079,7 @@ export const MESCAL_TEMPLATES: MescalTemplateItem[] = [
         {
           type: 'condition',
           role: 'if-condition',
-          expressions: [],
-          true: [
+          expressions: [
             {
               type: 'basic',
               role: 'multi-signature',
@@ -1089,9 +1088,10 @@ export const MESCAL_TEMPLATES: MescalTemplateItem[] = [
               pubkeys: [DEMO_KEYS.bobPub, DEMO_KEYS.charliePub, DEMO_KEYS.davePub]
             }
           ],
+          true: [{ type: 'basic', role: 'number', value: 1 }],
           false: [
             { type: 'basic', role: 'lock-time', time: 1794500000 },
-            { type: 'basic', role: 'check-signature-verification', pubkey: DEMO_KEYS.alicePub }
+            { type: 'basic', role: 'check-signature-verification', verify: false, pubkey: DEMO_KEYS.alicePub }
           ]
         }
       ]
@@ -1111,11 +1111,11 @@ export const MESCAL_TEMPLATES: MescalTemplateItem[] = [
     descEn: 'Spends immediately with CFO + Auditor (2-of-2), or after an audit window with CFO signature.',
     problemTr: 'Kurumsal harcamaları bağımsız denetime tabi tutarken denetçinin erişilemez olması durumunda şirketin kilitlenmesini önlemek.',
     problemEn: 'Subjecting corporate spending to independent audit while avoiding operational deadlock if the auditor goes offline.',
-    solutionTr: 'IF dalı CFO + Denetçi (2-of-2) imzasıyla anında çalışır. ELSE dalı denetim süresi dolduktan sonra CFO imzasına yetki verir.',
-    solutionEn: 'IF branch executes immediately with 2-of-2 (CFO + Auditor). ELSE branch unlocks for the CFO after the review window.',
-    unlockGuideTr: 'Denetçi onaylı: OP_0 <CFO_Sig> <Auditor_Sig> OP_1. Süre sonu: <CFO_Sig> OP_0 (nLockTime >= Denetim Süresi).',
-    unlockGuideEn: 'Audited spend: OP_0 <CFO_Sig> <Auditor_Sig> OP_1. Post-window spend: <CFO_Sig> OP_0 (with nLockTime >= Audit Window).',
-    cscriptPattern: 'OP_IF 2 <CFO_PK> <Auditor_PK> 2 OP_CHECKMULTISIG OP_ELSE <AuditWindow> OP_CLTV OP_DROP <CFO_PK> OP_CHECKSIG OP_ENDIF',
+    solutionTr: 'IF koşulu CFO + Denetçi (2-of-2) imzasını doğrular ve OP_1 üretir. ELSE dalı denetim süresi dolduktan sonra CFO imzasına yetki verir (BIP-342 uyarınca P2SH adres kullanılmalıdır).',
+    solutionEn: 'IF condition evaluates 2-of-2 (CFO + Auditor) and yields OP_1. ELSE branch unlocks for the CFO after the review window (requires P2SH under BIP-342).',
+    unlockGuideTr: 'Denetçi onaylı (P2SH): OP_0 <CFO_Sig> <Auditor_Sig>. Süre sonu: <CFO_Sig> OP_0 OP_0 OP_0 (nLockTime >= Denetim Süresi).',
+    unlockGuideEn: 'Audited spend (P2SH): OP_0 <CFO_Sig> <Auditor_Sig>. Post-window spend: <CFO_Sig> OP_0 OP_0 OP_0 (with nLockTime >= Audit Window).',
+    cscriptPattern: '2 <CFO_PK> <Auditor_PK> 2 OP_CHECKMULTISIG OP_IF OP_1 OP_ELSE <AuditWindow> OP_CLTV OP_DROP <CFO_PK> OP_CHECKSIG OP_ENDIF',
     parameters: [
       {
         key: 'cfoPubkey',
@@ -1146,8 +1146,7 @@ export const MESCAL_TEMPLATES: MescalTemplateItem[] = [
         {
           type: 'condition',
           role: 'if-condition',
-          expressions: [],
-          true: [
+          expressions: [
             {
               type: 'basic',
               role: 'multi-signature',
@@ -1156,9 +1155,10 @@ export const MESCAL_TEMPLATES: MescalTemplateItem[] = [
               pubkeys: [DEMO_KEYS.alicePub, DEMO_KEYS.bobPub]
             }
           ],
+          true: [{ type: 'basic', role: 'number', value: 1 }],
           false: [
             { type: 'basic', role: 'lock-time', time: 1792500000 },
-            { type: 'basic', role: 'check-signature-verification', pubkey: DEMO_KEYS.alicePub }
+            { type: 'basic', role: 'check-signature-verification', verify: false, pubkey: DEMO_KEYS.alicePub }
           ]
         }
       ]
@@ -1649,8 +1649,7 @@ export function applyTemplateParams(
           {
             type: 'condition',
             role: 'if-condition',
-            expressions: [],
-            true: [
+            expressions: [
               {
                 type: 'basic',
                 role: 'multi-signature',
@@ -1659,9 +1658,10 @@ export function applyTemplateParams(
                 pubkeys: [String(p.hotPubkey), String(p.coldPubkey)]
               }
             ],
+            true: [{ type: 'basic', role: 'number', value: 1 }],
             false: [
               { type: 'basic', role: 'lock-time', time: Number(p.delayTime) },
-              { type: 'basic', role: 'check-signature-verification', pubkey: String(p.hotPubkey) }
+              { type: 'basic', role: 'check-signature-verification', verify: false, pubkey: String(p.hotPubkey) }
             ]
           }
         ]
@@ -1674,8 +1674,8 @@ export function applyTemplateParams(
           {
             type: 'condition',
             role: 'if-condition',
-            expressions: [],
-            true: [{ type: 'basic', role: 'check-signature-verification', pubkey: String(p.ownerPubkey) }],
+            expressions: [{ type: 'basic', role: 'check-signature-verification', verify: false, pubkey: String(p.ownerPubkey) }],
+            true: [{ type: 'basic', role: 'number', value: 1 }],
             false: [
               { type: 'basic', role: 'lock-time', time: Number(p.recoveryLockTime) },
               {
@@ -1697,11 +1697,11 @@ export function applyTemplateParams(
           {
             type: 'condition',
             role: 'if-condition',
-            expressions: [],
-            true: [{ type: 'basic', role: 'check-signature-verification', pubkey: String(p.ownerPubkey) }],
+            expressions: [{ type: 'basic', role: 'check-signature-verification', verify: false, pubkey: String(p.ownerPubkey) }],
+            true: [{ type: 'basic', role: 'number', value: 1 }],
             false: [
               { type: 'basic', role: 'lock-time', time: Number(p.inheritanceTime) },
-              { type: 'basic', role: 'check-signature-verification', pubkey: String(p.heirPubkey) }
+              { type: 'basic', role: 'check-signature-verification', verify: false, pubkey: String(p.heirPubkey) }
             ]
           }
         ]
@@ -1728,8 +1728,7 @@ export function applyTemplateParams(
           {
             type: 'condition',
             role: 'if-condition',
-            expressions: [],
-            true: [
+            expressions: [
               {
                 type: 'basic',
                 role: 'multi-signature',
@@ -1738,9 +1737,10 @@ export function applyTemplateParams(
                 pubkeys: [String(p.devPubkey), String(p.investorPubkey)]
               }
             ],
+            true: [{ type: 'basic', role: 'number', value: 1 }],
             false: [
               { type: 'basic', role: 'lock-time', time: Number(p.deadlineTime) },
-              { type: 'basic', role: 'check-signature-verification', pubkey: String(p.investorPubkey) }
+              { type: 'basic', role: 'check-signature-verification', verify: false, pubkey: String(p.investorPubkey) }
             ]
           }
         ]
@@ -1818,11 +1818,11 @@ export function applyTemplateParams(
           {
             type: 'condition',
             role: 'if-condition',
-            expressions: [],
-            true: [{ type: 'basic', role: 'check-signature-verification', pubkey: String(p.subscriberPubkey) }],
+            expressions: [{ type: 'basic', role: 'check-signature-verification', verify: false, pubkey: String(p.subscriberPubkey) }],
+            true: [{ type: 'basic', role: 'number', value: 1 }],
             false: [
               { type: 'basic', role: 'lock-time', time: Number(p.billingDate) },
-              { type: 'basic', role: 'check-signature-verification', pubkey: String(p.providerPubkey) }
+              { type: 'basic', role: 'check-signature-verification', verify: false, pubkey: String(p.providerPubkey) }
             ]
           }
         ]
@@ -1835,8 +1835,7 @@ export function applyTemplateParams(
           {
             type: 'condition',
             role: 'if-condition',
-            expressions: [],
-            true: [
+            expressions: [
               {
                 type: 'basic',
                 role: 'multi-signature',
@@ -1845,9 +1844,10 @@ export function applyTemplateParams(
                 pubkeys: [String(p.buyerPubkey), String(p.sellerPubkey), String(p.notaryPubkey)]
               }
             ],
+            true: [{ type: 'basic', role: 'number', value: 1 }],
             false: [
               { type: 'basic', role: 'lock-time', time: Number(p.expiryTime) },
-              { type: 'basic', role: 'check-signature-verification', pubkey: String(p.buyerPubkey) }
+              { type: 'basic', role: 'check-signature-verification', verify: false, pubkey: String(p.buyerPubkey) }
             ]
           }
         ]
@@ -1888,7 +1888,7 @@ export function applyTemplateParams(
           {
             type: 'condition',
             role: 'if-condition',
-            expressions: [{ type: 'basic', role: 'check-signature-verification', pubkey: String(p.founderPubkey) }],
+            expressions: [{ type: 'basic', role: 'check-signature-verification', verify: false, pubkey: String(p.founderPubkey) }],
             true: [
               {
                 type: 'basic',
@@ -1918,8 +1918,7 @@ export function applyTemplateParams(
           {
             type: 'condition',
             role: 'if-condition',
-            expressions: [],
-            true: [
+            expressions: [
               {
                 type: 'basic',
                 role: 'multi-signature',
@@ -1928,9 +1927,10 @@ export function applyTemplateParams(
                 pubkeys: [String(p.dao1Pubkey), String(p.dao2Pubkey), String(p.dao3Pubkey)]
               }
             ],
+            true: [{ type: 'basic', role: 'number', value: 1 }],
             false: [
               { type: 'basic', role: 'lock-time', time: Number(p.ragequitTime) },
-              { type: 'basic', role: 'check-signature-verification', pubkey: String(p.investorPubkey) }
+              { type: 'basic', role: 'check-signature-verification', verify: false, pubkey: String(p.investorPubkey) }
             ]
           }
         ]
@@ -1943,8 +1943,7 @@ export function applyTemplateParams(
           {
             type: 'condition',
             role: 'if-condition',
-            expressions: [],
-            true: [
+            expressions: [
               {
                 type: 'basic',
                 role: 'multi-signature',
@@ -1953,9 +1952,10 @@ export function applyTemplateParams(
                 pubkeys: [String(p.cfoPubkey), String(p.auditorPubkey)]
               }
             ],
+            true: [{ type: 'basic', role: 'number', value: 1 }],
             false: [
               { type: 'basic', role: 'lock-time', time: Number(p.auditWindow) },
-              { type: 'basic', role: 'check-signature-verification', pubkey: String(p.cfoPubkey) }
+              { type: 'basic', role: 'check-signature-verification', verify: false, pubkey: String(p.cfoPubkey) }
             ]
           }
         ]
