@@ -25,14 +25,16 @@ export const KRISTA_CONSENSUS_UPGRADES_DEFAULT: Record<KristaNetwork, NetworkUpg
   mainnet: [
     { name: 'Hardening v1', activationHeight: 1, status: 'active', info: 'Spork/LLMQ hardening & Taproot input spoofing protection' },
     { name: 'Hardening v2', activationHeight: 1, status: 'active', info: 'HashX11KVS Sybil PoW & Open PoW cap' },
+    { name: 'Hardening v3', activationHeight: 1, status: 'active', info: 'Pre-seed LLMQ snapshot, KTDIP3 v2 BLS PoP, strict DER & BIP-341 Taproot sighash' },
+    { name: 'Hardening v4', activationHeight: 1, status: 'active', info: 'BLS-pinned miner registrations (<48B> <96B> OP_2DROP), Model D threshold 8 & LLMQ 2/3 BFT (4/5–11/15)' },
     { name: 'DIP3', activationHeight: 1, status: 'active', info: 'KTDIP3 evodb Masternodes & Hot/Cold BLS separation' },
     { name: 'Fairness', activationHeight: 1, status: 'active', info: 'UPGRADE_FAIRNESS equal-pay, signer LLMQ, PoM 1.25x & PoL 3x' },
     { name: 'PoS', activationHeight: 200, status: 'pending', info: 'Proof-of-Stake block production' },
     { name: 'ADAM', activationHeight: 200, status: 'pending', info: 'ADAM cooperative validator consensus loop' },
-    { name: 'ADAM Dual Track', activationHeight: 200, status: 'pending', info: 'Dual-Track (7+1+3) validator committee quotas' },
-    { name: 'ADAM Open Entry', activationHeight: 2500, status: 'pending', info: 'Permanent 1-seat 0-KRISTA Open-Entry validator admission' },
+    { name: 'ADAM Dual Track', activationHeight: 200, status: 'pending', info: 'Dual-Track validator quotas (7+1+3 bootstrap -> 8+2+3+2 Model D)' },
+    { name: 'ADAM Open Entry', activationHeight: 2500, status: 'pending', info: 'Permanent 0-KRISTA Open-Entry validator admission' },
     { name: 'PoMBL', activationHeight: 4800, status: 'pending', info: 'Standard V12 multi-proof algorithm (4,080 permutations)' },
-    { name: 'Model D', activationHeight: 5000, status: 'pending', info: 'Model D 35/40/15/10 splits & BFT LLMQ quorum enforcement' },
+    { name: 'Model D', activationHeight: 5000, status: 'pending', info: 'Balanced Model D 5/10/60/25 splits (15 seats: 4.00%/seat) & 2/3 BFT LLMQ quorum (4/5–11/15)' },
     { name: 'ADAM v2', activationHeight: 5000, status: 'pending', info: 'ADAM puzzle difficulty shift V2 (nAdamDifficultyShiftV2 = 6)' },
     { name: 'Treasury Governance', activationHeight: 5000, status: 'pending', info: 'Developer Treasury governance spending activation' },
     { name: 'Stake Min Depth v2', activationHeight: 5001, status: 'pending', info: 'Minimum PoS stake depth increase to 600 blocks' }
@@ -40,28 +42,32 @@ export const KRISTA_CONSENSUS_UPGRADES_DEFAULT: Record<KristaNetwork, NetworkUpg
   testnet: [
     { name: 'Hardening v1', activationHeight: 1, status: 'active', info: 'Spork/LLMQ hardening & Taproot input spoofing protection' },
     { name: 'Hardening v2', activationHeight: 1, status: 'active', info: 'HashX11KVS Sybil PoW & Open PoW cap' },
+    { name: 'Hardening v3', activationHeight: 1, status: 'active', info: 'Pre-seed LLMQ snapshot, KTDIP3 v2 BLS PoP, strict DER & BIP-341 Taproot sighash' },
+    { name: 'Hardening v4', activationHeight: 1, status: 'active', info: 'BLS-pinned miner registrations (<48B> <96B> OP_2DROP), Model D threshold 8 & LLMQ 2/3 BFT (4/5–11/15)' },
     { name: 'DIP3', activationHeight: 1, status: 'active', info: 'KTDIP3 evodb Masternodes & Hot/Cold BLS separation' },
     { name: 'Fairness', activationHeight: 1, status: 'active', info: 'UPGRADE_FAIRNESS equal-pay, signer LLMQ, PoM 1.25x & PoL 3x' },
-    { name: 'ADAM Open Entry', activationHeight: 1, status: 'active', info: 'Permanent 1-seat 0-KRISTA Open-Entry validator admission' },
+    { name: 'ADAM Open Entry', activationHeight: 1, status: 'active', info: 'Permanent 0-KRISTA Open-Entry validator admission' },
     { name: 'PoS', activationHeight: 200, status: 'pending', info: 'Proof-of-Stake block production' },
     { name: 'ADAM', activationHeight: 200, status: 'pending', info: 'ADAM cooperative validator consensus loop' },
-    { name: 'ADAM Dual Track', activationHeight: 200, status: 'pending', info: 'Dual-Track (7+1+3) validator committee quotas' },
+    { name: 'ADAM Dual Track', activationHeight: 200, status: 'pending', info: 'Dual-Track validator quotas (7+1+3 bootstrap -> 8+2+3+2 Model D)' },
     { name: 'Treasury Governance', activationHeight: 200, status: 'pending', info: 'Developer Treasury governance spending activation' },
     { name: 'PoMBL', activationHeight: 400, status: 'pending', info: 'Standard V12 multi-proof algorithm (4,080 permutations)' },
-    { name: 'Model D', activationHeight: 500, status: 'pending', info: 'Model D 35/40/15/10 splits & BFT LLMQ quorum enforcement' },
+    { name: 'Model D', activationHeight: 500, status: 'pending', info: 'Balanced Model D 5/10/60/25 splits (15 seats: 4.00%/seat) & 2/3 BFT LLMQ quorum (4/5–11/15)' },
     { name: 'ADAM v2', activationHeight: 500, status: 'pending', info: 'ADAM puzzle difficulty shift V2 (nAdamDifficultyShiftV2 = 6)' },
     { name: 'Stake Min Depth v2', activationHeight: 5001, status: 'pending', info: 'Testnet Stake Min Depth V2 gate' }
   ],
   regtest: [
     { name: 'Hardening v1', activationHeight: 1, status: 'active', info: 'Spork/LLMQ hardening & Taproot input spoofing protection' },
     { name: 'Hardening v2', activationHeight: 1, status: 'active', info: 'HashX11KVS Sybil PoW & Open PoW cap' },
+    { name: 'Hardening v3', activationHeight: 1, status: 'active', info: 'Pre-seed LLMQ snapshot, KTDIP3 v2 BLS PoP, strict DER & BIP-341 Taproot sighash' },
+    { name: 'Hardening v4', activationHeight: 1, status: 'active', info: 'BLS-pinned miner registrations (<48B> <96B> OP_2DROP), Model D threshold 8 & LLMQ 2/3 BFT (4/5–11/15)' },
     { name: 'DIP3', activationHeight: 1, status: 'active', info: 'KTDIP3 evodb Masternodes & Hot/Cold BLS separation' },
     { name: 'Fairness', activationHeight: 1, status: 'active', info: 'UPGRADE_FAIRNESS equal-pay, signer LLMQ, PoM 1.25x & PoL 3x' },
-    { name: 'ADAM Dual Track', activationHeight: 1, status: 'active', info: 'Dual-Track (7+1+3) validator committee quotas' },
-    { name: 'ADAM Open Entry', activationHeight: 1, status: 'active', info: 'Permanent 1-seat 0-KRISTA Open-Entry validator admission' },
+    { name: 'ADAM Dual Track', activationHeight: 1, status: 'active', info: 'Dual-Track validator quotas (7+1+3 bootstrap -> 8+2+3+2 Model D)' },
+    { name: 'ADAM Open Entry', activationHeight: 1, status: 'active', info: 'Permanent 0-KRISTA Open-Entry validator admission' },
     { name: 'Treasury Governance', activationHeight: 100, status: 'pending', info: 'Developer Treasury governance spending activation' },
     { name: 'ADAM', activationHeight: 200, status: 'pending', info: 'ADAM cooperative validator consensus loop' },
-    { name: 'Model D', activationHeight: 200, status: 'pending', info: 'Model D 35/40/15/10 splits & BFT LLMQ quorum enforcement' },
+    { name: 'Model D', activationHeight: 200, status: 'pending', info: 'Balanced Model D 5/10/60/25 splits (15 seats: 4.00%/seat) & 2/3 BFT LLMQ quorum (4/5–11/15)' },
     { name: 'ADAM v2', activationHeight: 200, status: 'pending', info: 'ADAM puzzle difficulty shift V2 (nAdamDifficultyShiftV2 = 6)' },
     { name: 'PoS', activationHeight: 251, status: 'pending', info: 'Proof-of-Stake block production' },
     { name: 'PoMBL', activationHeight: 300, status: 'pending', info: 'Standard V12 multi-proof algorithm (4,080 permutations)' }
@@ -69,9 +75,9 @@ export const KRISTA_CONSENSUS_UPGRADES_DEFAULT: Record<KristaNetwork, NetworkUpg
 }
 
 export const DEFAULT_KRISTA_RPC_PORTS: Record<KristaNetwork, string> = {
-  mainnet: '23371',
-  testnet: '23375',
-  regtest: '23376'
+  mainnet: '27979',
+  testnet: '27919',
+  regtest: '27929'
 }
 
 export function getRpcConfig(network: KristaNetwork): RpcConnectionConfig {

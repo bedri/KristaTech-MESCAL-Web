@@ -1,5 +1,9 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { secp256k1 } from '@noble/curves/secp256k1'
 import {
   sha256,
   hash256,
@@ -25,6 +29,7 @@ import {
   scriptToAsm,
   computeP2shAddress,
   compileScriptToTaproot,
+  computeTaprootSighash,
   compileMescal,
   decompileMescal,
   analyzeMescalJson,
@@ -226,7 +231,7 @@ describe('4. MESCAL Compiler & Decompiler (All 15 Roles + Conditions + Symbol Ta
           type: 'basic',
           role: 'pow-miner',
           nonce: 1024,
-          challenge: '00000000ffff0000',
+          challenge: '00000e861e53873b7022fd0b9acabb804bd9eb14b8efe9ab20fe94ff3d24ca90',
           pubkey: DEMO_KEYS.alicePub,
           time: 250000,
           'pubkey-hash': DEMO_KEYS.aliceHash160
@@ -642,7 +647,7 @@ describe('10. C++ Core (kristatechd / kristatech-qt) ↔ Web Studio 5-Point Inte
           role: 'pow-miner',
           inputs: [
             { name: 'nonce', type: 'number', value: 1024 },
-            { name: 'challenge', type: 'string', value: '00000000ffff0000' },
+            { name: 'challenge', type: 'string', value: '00000e861e53873b7022fd0b9acabb804bd9eb14b8efe9ab20fe94ff3d24ca90' },
             { name: 'public-key', type: 'pubkey', value: DEMO_KEYS.alicePub },
             { name: 'lock-time', type: 'number', value: 250000 },
             { name: 'pubkey-hash', type: 'hash160', value: DEMO_KEYS.aliceHash160 }
@@ -699,14 +704,14 @@ describe('10. C++ Core (kristatechd / kristatech-qt) ↔ Web Studio 5-Point Inte
     assert.equal(recompiledHtlc.scriptHex, htlcIfScript)
   })
 
-  it('4. uses KristaTech Core default RPC ports (Mainnet: 23371, Testnet: 23375, Regtest: 23376)', () => {
-    assert.equal(DEFAULT_KRISTA_RPC_PORTS.mainnet, '23371')
-    assert.equal(DEFAULT_KRISTA_RPC_PORTS.testnet, '23375')
-    assert.equal(DEFAULT_KRISTA_RPC_PORTS.regtest, '23376')
+  it('4. uses KristaTech Core default RPC ports (Mainnet: 27979, Testnet: 27919, Regtest: 27929)', () => {
+    assert.equal(DEFAULT_KRISTA_RPC_PORTS.mainnet, '27979')
+    assert.equal(DEFAULT_KRISTA_RPC_PORTS.testnet, '27919')
+    assert.equal(DEFAULT_KRISTA_RPC_PORTS.regtest, '27929')
 
-    assert.equal(getRpcConfig('mainnet').port, '23371')
-    assert.equal(getRpcConfig('testnet').port, '23375')
-    assert.equal(getRpcConfig('regtest').port, '23376')
+    assert.equal(getRpcConfig('mainnet').port, '27979')
+    assert.equal(getRpcConfig('testnet').port, '27919')
+    assert.equal(getRpcConfig('regtest').port, '27929')
   })
 
   it('5. appends Taproot leafScript + 33-byte controlBlock and signs SignatureHash with WIF/PrivKey in buildAndSignUnlockTransaction', () => {
@@ -765,7 +770,7 @@ describe('10. C++ Core (kristatechd / kristatech-qt) ↔ Web Studio 5-Point Inte
           type: 'basic',
           role: 'pow-miner',
           nonce: 1024,
-          challenge: '00000000ffff0000',
+          challenge: '00000e861e53873b7022fd0b9acabb804bd9eb14b8efe9ab20fe94ff3d24ca90',
           pubkey: DEMO_KEYS.alicePub,
           time: 250000,
           'pubkey-hash': DEMO_KEYS.aliceHash160
@@ -1170,5 +1175,361 @@ describe('12. KristaTech Core v1.5.9.0+ Faz 2/3 Hardening, BIP-342 Tapscript & K
     }
     const mainStakeV2 = KRISTA_CONSENSUS_UPGRADES_DEFAULT.mainnet.find(g => g.name === 'Stake Min Depth v2')
     assert.equal(mainStakeV2?.activationHeight, 5001)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 13. Core Hardening v4 Parity, BIP-341 Tapscript ECDSA Sighash & @noble/curves
+// ---------------------------------------------------------------------------
+describe('MESCAL V4 Hardening, BIP-341 Tapscript ECDSA & @noble/curves migration', () => {
+  const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+
+  it('has zero elliptic references in package.json and server/utils/mescal.ts and uses @noble/curves', () => {
+    const pkgText = readFileSync(resolve(repoRoot, 'package.json'), 'utf8')
+    const pkg = JSON.parse(pkgText)
+    assert.equal(pkg.dependencies?.elliptic, undefined)
+    assert.ok(pkg.dependencies?.['@noble/curves'])
+    assert.equal(pkgText.includes('elliptic'), false)
+
+    const mescalSrc = readFileSync(resolve(repoRoot, 'server/utils/mescal.ts'), 'utf8')
+    assert.equal(/\belliptic\b/i.test(mescalSrc), false)
+    assert.ok(mescalSrc.includes("from '@noble/curves/secp256k1'"))
+  })
+
+  it('computes BIP-341 Tapscript ECDSA sighash committing to spent amount, prevScriptPubKey, and tapleaf_hash', () => {
+    const compiledA = compileMescal(
+      {
+        type: 'contract',
+        actions: [
+          { type: 'basic', role: 'hash160', hash: DEMO_KEYS.secretHash160 },
+          { type: 'basic', role: 'drop' },
+          { type: 'basic', role: 'check-signature-verification', pubkey: DEMO_KEYS.alicePub }
+        ]
+      },
+      'testnet'
+    )
+    assert.equal(compiledA.valid, true)
+
+    const compiledB = compileMescal(
+      {
+        type: 'contract',
+        actions: [{ type: 'basic', role: 'check-signature-verification', pubkey: DEMO_KEYS.alicePub }]
+      },
+      'testnet'
+    )
+    assert.equal(compiledB.valid, true)
+
+    const privKeyHex = '0000000000000000000000000000000000000000000000000000000000000001'
+    const baseParams = {
+      txid: '8f3e4c91a72d0b6e5c4a19f2e3b8d7c6a5f4e3d2c1b0a9f8e7d6c5b4a3f2e1d0',
+      vout: 0,
+      destinationAddress: compiledA.taproot.address,
+      spendAmount: 50,
+      inputAmountSats: 10_000_000_000n,
+      prevScriptPubKeyHex: compiledA.taproot.scriptPubKey,
+      lockTime: 0,
+      leafScriptHex: compiledA.scriptHex,
+      controlBlockHex: compiledA.taproot.controlBlock,
+      appendTaprootScriptPath: true,
+      privateKeyWif: privKeyHex,
+      stackItems: [
+        { type: 'signature' as const, value: '' },
+        { type: 'preimage_text' as const, value: 'KRISTA2026' }
+      ],
+      network: 'testnet' as const
+    }
+
+    const sigAmt100 = buildAndSignUnlockTransaction(baseParams)
+    const sigAmt200 = buildAndSignUnlockTransaction({
+      ...baseParams,
+      inputAmountSats: 20_000_000_000n
+    })
+    assert.equal(sigAmt100.signingError, null)
+    assert.equal(sigAmt200.signingError, null)
+    assert.equal(sigAmt100.sigVersion, 'SIGVERSION_TAPSCRIPT')
+    assert.equal(sigAmt200.sigVersion, 'SIGVERSION_TAPSCRIPT')
+    // Different spent amount with identical output must produce different BIP-341 TapSighash and DER signature
+    assert.notEqual(sigAmt100.sighashHex, sigAmt200.sighashHex)
+    assert.notEqual(sigAmt100.signatureHex, sigAmt200.signatureHex)
+
+    // Verify low-S DER ECDSA signature against computed BIP-341 sighash with Alice's compressed pubkey
+    assert.ok(sigAmt100.signatureHex && sigAmt100.signatureHex.endsWith('01'))
+    const derNoHashTypeHex = sigAmt100.signatureHex!.slice(0, -2)
+    assert.equal(
+      secp256k1.verify(
+        secp256k1.Signature.fromDER(derNoHashTypeHex).toCompactRawBytes(),
+        Buffer.from(sigAmt100.sighashHex, 'hex'),
+        Buffer.from(DEMO_KEYS.alicePub, 'hex')
+      ),
+      true
+    )
+
+    // Different prevScriptPubKey must yield a different BIP-341 TapSighash
+    const sigOtherSpk = buildAndSignUnlockTransaction({
+      ...baseParams,
+      prevScriptPubKeyHex: compiledB.taproot.scriptPubKey
+    })
+    assert.notEqual(sigAmt100.sighashHex, sigOtherSpk.sighashHex)
+
+    // Different tapleaf script in computeTaprootSighash must yield different TapSighash
+    const shLeafA = computeTaprootSighash({
+      version: 1,
+      lockTime: 0,
+      inputs: [
+        {
+          txid: baseParams.txid,
+          vout: 0,
+          sequence: 0xffffffff,
+          spentAmountSats: 10_000_000_000n,
+          spentScriptPubKey: Buffer.from(compiledA.taproot.scriptPubKey, 'hex')
+        }
+      ],
+      outputs: [{ amountSats: 4_999_900_000n, scriptPubKey: Buffer.from(compiledA.taproot.scriptPubKey, 'hex') }],
+      inputIndex: 0,
+      hashType: 0x01,
+      leafScript: Buffer.from(compiledA.scriptHex, 'hex')
+    })
+    const shLeafB = computeTaprootSighash({
+      version: 1,
+      lockTime: 0,
+      inputs: [
+        {
+          txid: baseParams.txid,
+          vout: 0,
+          sequence: 0xffffffff,
+          spentAmountSats: 10_000_000_000n,
+          spentScriptPubKey: Buffer.from(compiledA.taproot.scriptPubKey, 'hex')
+        }
+      ],
+      outputs: [{ amountSats: 4_999_900_000n, scriptPubKey: Buffer.from(compiledA.taproot.scriptPubKey, 'hex') }],
+      inputIndex: 0,
+      hashType: 0x01,
+      leafScript: Buffer.from(compiledB.scriptHex, 'hex')
+    })
+    assert.notEqual(shLeafA.toString('hex'), shLeafB.toString('hex'))
+    assert.equal(shLeafA.toString('hex'), sigAmt100.sighashHex)
+
+    // Legacy P2SH (appendTaprootScriptPath=false) keeps SIGVERSION_BASE double-SHA256 sighash
+    const legacySig = buildAndSignUnlockTransaction({
+      ...baseParams,
+      appendTaprootScriptPath: false
+    })
+    assert.equal(legacySig.sigVersion, 'SIGVERSION_BASE')
+    assert.notEqual(legacySig.sighashHex, sigAmt100.sighashHex)
+  })
+
+  it('supports V4 <48B blsPubKey> <96B blsPoP> OP_2DROP miner registration decompile and recompile round-trip', () => {
+    const blsPubKeyHex = 'aa'.repeat(48)
+    const blsPoPHex = 'bb'.repeat(96)
+    const challengeHex = '00000e861e53873b7022fd0b9acabb804bd9eb14b8efe9ab20fe94ff3d24ca90'
+
+    const rawCoinLockV4 = Buffer.concat([
+      pushData(Buffer.from(blsPubKeyHex, 'hex')),
+      pushData(Buffer.from(blsPoPHex, 'hex')),
+      Buffer.from([OPCODES.OP_2DROP]),
+      pushData(Buffer.from(DEMO_KEYS.alicePub, 'hex')),
+      Buffer.from([OPCODES.OP_DROP]),
+      pushInt64(250000),
+      Buffer.from([OPCODES.OP_CHECKLOCKTIMEVERIFY, OPCODES.OP_DROP, OPCODES.OP_DUP, OPCODES.OP_HASH160]),
+      pushData(Buffer.from(DEMO_KEYS.aliceHash160, 'hex')),
+      Buffer.from([OPCODES.OP_EQUALVERIFY, OPCODES.OP_CHECKSIG])
+    ]).toString('hex')
+
+    const decCoin = decompileMescal(rawCoinLockV4)
+    assert.equal(decCoin.valid, true, decCoin.error)
+    assert.equal(decCoin.contract?.actions.length, 1)
+    assert.equal(decCoin.contract?.actions[0].role, 'coin-lock-miner')
+    assert.equal(decCoin.contract?.actions[0].blsPubKey, blsPubKeyHex)
+    assert.equal(decCoin.contract?.actions[0].blsPoP, blsPoPHex)
+    const recompCoin = compileMescal(decCoin.contract, 'testnet')
+    assert.equal(recompCoin.valid, true, recompCoin.error)
+    assert.equal(recompCoin.scriptHex, rawCoinLockV4)
+
+    const rawPowLockV4 = Buffer.concat([
+      pushData(Buffer.from(blsPubKeyHex, 'hex')),
+      pushData(Buffer.from(blsPoPHex, 'hex')),
+      Buffer.from([OPCODES.OP_2DROP]),
+      pushData(Buffer.from('01020304', 'hex')),
+      pushData(Buffer.from(challengeHex, 'hex')),
+      pushData(Buffer.from(DEMO_KEYS.alicePub, 'hex')),
+      Buffer.from([OPCODES.OP_DROP, OPCODES.OP_DROP, OPCODES.OP_DROP]),
+      pushInt64(250000),
+      Buffer.from([OPCODES.OP_CHECKLOCKTIMEVERIFY, OPCODES.OP_DROP, OPCODES.OP_DUP, OPCODES.OP_HASH160]),
+      pushData(Buffer.from(DEMO_KEYS.aliceHash160, 'hex')),
+      Buffer.from([OPCODES.OP_EQUALVERIFY, OPCODES.OP_CHECKSIG])
+    ]).toString('hex')
+
+    const decPow = decompileMescal(rawPowLockV4)
+    assert.equal(decPow.valid, true, decPow.error)
+    assert.equal(decPow.contract?.actions.length, 1)
+    assert.equal(decPow.contract?.actions[0].role, 'pow-miner')
+    assert.equal(decPow.contract?.actions[0].blsPubKey, blsPubKeyHex)
+    assert.equal(decPow.contract?.actions[0].blsPoP, blsPoPHex)
+    const recompPow = compileMescal(decPow.contract, 'testnet')
+    assert.equal(recompPow.valid, true, recompPow.error)
+    assert.equal(recompPow.scriptHex, rawPowLockV4)
+  })
+
+  it('supports stack-input compile/decompile round-trip and ctr-antitheft-cold store round-trip', () => {
+    const outsideExpr = compileMescal({
+      type: 'contract',
+      actions: [{ type: 'basic', role: 'stack-input' }]
+    })
+    assert.equal(outsideExpr.valid, false)
+    assert.match(outsideExpr.error || '', /inside an if-condition expression/i)
+
+    const vaultContract = {
+      type: 'contract',
+      name: 'StackInputVault',
+      actions: [
+        {
+          type: 'condition',
+          role: 'if-condition',
+          expressions: [{ name: 'stack-input', type: 'basic', role: 'stack-input' }],
+          true: [
+            {
+              type: 'basic',
+              role: 'multi-signature',
+              m: 2,
+              n: 2,
+              pubkeys: [DEMO_KEYS.alicePub, DEMO_KEYS.bobPub]
+            }
+          ],
+          false: [
+            { type: 'basic', role: 'lock-time', time: 1790000000 },
+            { type: 'basic', role: 'check-signature-verification', pubkey: DEMO_KEYS.alicePub }
+          ]
+        }
+      ]
+    }
+    const compiled = compileMescal(vaultContract, 'testnet')
+    assert.equal(compiled.valid, true, compiled.error)
+    assert.ok(compiled.scriptHex.startsWith('63')) // Starts directly with OP_IF (stack-input emits 0 bytes)
+    const decompiled = decompileMescal(compiled.scriptHex)
+    assert.equal(decompiled.valid, true, decompiled.error)
+    assert.equal(decompiled.contract?.actions[0].expressions[0].role, 'stack-input')
+    const recompiled = compileMescal(decompiled.contract, 'testnet')
+    assert.equal(recompiled.valid, true, recompiled.error)
+    assert.equal(recompiled.scriptHex, compiled.scriptHex)
+
+    // Verify tracked store contract ctr-antitheft-cold round-trips cleanly
+    const storeRaw = readFileSync(resolve(repoRoot, '.data/mescal-store.json'), 'utf8')
+    const store = JSON.parse(storeRaw)
+    const coldCtr = store.contracts.find((c: any) => c.id === 'ctr-antitheft-cold')
+    assert.ok(coldCtr, 'Expected ctr-antitheft-cold in .data/mescal-store.json')
+    const storeCompiled = compileMescal(coldCtr.mescalJson, 'testnet')
+    assert.equal(storeCompiled.valid, true, storeCompiled.error)
+    const storeDecompiled = decompileMescal(storeCompiled.scriptHex)
+    assert.equal(storeDecompiled.valid, true, storeDecompiled.error)
+    const storeRecompiled = compileMescal(storeDecompiled.contract, 'testnet')
+    assert.equal(storeRecompiled.valid, true, storeRecompiled.error)
+    assert.equal(storeRecompiled.scriptHex, storeCompiled.scriptHex)
+  })
+
+  it('enforces V4 520B hash160 bound, miner pubkey/challenge/nonce rules, OP_NOTIF/duplicate OP_ELSE errors, and Hardening v3/v4 upgrades', () => {
+    const over520Hash = compileMescal({
+      type: 'contract',
+      actions: [{ type: 'basic', role: 'hash160', mode: 'cpp-push-hash160', value: 'aa'.repeat(521) }]
+    })
+    assert.equal(over520Hash.valid, false)
+    assert.match(over520Hash.error || '', /520/)
+
+    // 65-byte uncompressed pubkey generated from private key 1
+    const uncompressedAlice = Buffer.from(
+      secp256k1.getPublicKey(Buffer.from('0000000000000000000000000000000000000000000000000000000000000001', 'hex'), false)
+    ).toString('hex')
+    const coinLockUncomp = compileMescal({
+      type: 'contract',
+      actions: [
+        {
+          type: 'basic',
+          role: 'coin-lock-miner',
+          pubkey: uncompressedAlice,
+          time: 250000,
+          'pubkey-hash': DEMO_KEYS.aliceHash160
+        }
+      ]
+    })
+    assert.equal(coinLockUncomp.valid, false)
+
+    const powUncomp = compileMescal({
+      type: 'contract',
+      actions: [
+        {
+          type: 'basic',
+          role: 'pow-miner',
+          nonce: '01020304',
+          challenge: '00'.repeat(32),
+          pubkey: uncompressedAlice,
+          time: 250000,
+          'pubkey-hash': DEMO_KEYS.aliceHash160
+        }
+      ]
+    })
+    assert.equal(powUncomp.valid, false)
+
+    const powShortChallenge = compileMescal({
+      type: 'contract',
+      actions: [
+        {
+          type: 'basic',
+          role: 'pow-miner',
+          nonce: '01020304',
+          challenge: '00000000ffff0000',
+          pubkey: DEMO_KEYS.alicePub,
+          time: 250000,
+          'pubkey-hash': DEMO_KEYS.aliceHash160
+        }
+      ]
+    })
+    assert.equal(powShortChallenge.valid, false)
+
+    const powOddNonce = compileMescal({
+      type: 'contract',
+      actions: [
+        {
+          type: 'basic',
+          role: 'pow-miner',
+          nonce: 'abc',
+          challenge: '00'.repeat(32),
+          pubkey: DEMO_KEYS.alicePub,
+          time: 250000,
+          'pubkey-hash': DEMO_KEYS.aliceHash160
+        }
+      ]
+    })
+    assert.equal(powOddNonce.valid, false)
+
+    const powOver520Nonce = compileMescal({
+      type: 'contract',
+      actions: [
+        {
+          type: 'basic',
+          role: 'pow-miner',
+          nonce: 'aa'.repeat(521),
+          challenge: '00'.repeat(32),
+          pubkey: DEMO_KEYS.alicePub,
+          time: 250000,
+          'pubkey-hash': DEMO_KEYS.aliceHash160
+        }
+      ]
+    })
+    assert.equal(powOver520Nonce.valid, false)
+
+    // OP_NOTIF (0x64) and duplicate OP_ELSE (0x67 ... 0x67 ... 0x68)
+    const notifRes = decompileMescal('51645168')
+    assert.equal(notifRes.valid, false)
+    assert.equal(notifRes.error, 'OP_NOTIF is not supported in MESCAL contracts')
+
+    const dupElseRes = decompileMescal('5163516752675368')
+    assert.equal(dupElseRes.valid, false)
+    assert.equal(dupElseRes.error, 'Duplicate OP_ELSE in MESCAL contract')
+
+    // Hardening v3 & Hardening v4 in KRISTA_CONSENSUS_UPGRADES_DEFAULT
+    for (const net of ['mainnet', 'testnet', 'regtest'] as const) {
+      const byName = new Map(KRISTA_CONSENSUS_UPGRADES_DEFAULT[net].map(g => [g.name, g]))
+      assert.equal(byName.get('Hardening v3')?.activationHeight, 1, `Expected Hardening v3=1 on ${net}`)
+      assert.equal(byName.get('Hardening v4')?.activationHeight, 1, `Expected Hardening v4=1 on ${net}`)
+    }
   })
 })

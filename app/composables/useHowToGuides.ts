@@ -334,10 +334,10 @@ export const SERVICE_HOWTO_GUIDES: ServiceHowToGuide[] = [
       }
     ],
     notesTr: [
-      'Statik denetleyici; 500.000.000 sınırına göre blok yüksekliği / UNIX zaman damgası ayrımını, 33/65 bayt sıkıştırılmış/sıkıştırılmamış anahtar formatlarını ve m-of-n multisig sınırlarını (1..16) otomatik kontrol eder.'
+      'Statik denetleyici; 500.000.000 sınırına göre blok yüksekliği / UNIX zaman damgası ayrımını, 33/65 bayt sıkıştırılmış/sıkıştırılmamış anahtar formatlarını ve m-of-n multisig sınırlarını (1..20) otomatik kontrol eder.'
     ],
     notesEn: [
-      'The static auditor automatically checks the 500,000,000 block-vs-timestamp threshold, 33/65-byte pubkey formats, and m-of-n multisig bounds (1..16).'
+      'The static auditor automatically checks the 500,000,000 block-vs-timestamp threshold, 33/65-byte pubkey formats, and m-of-n multisig bounds (1..20).'
     ]
   },
   {
@@ -516,13 +516,13 @@ export const SERVICE_HOWTO_GUIDES: ServiceHowToGuide[] = [
     id: 'guide-mining-opcodes',
     category: 'advanced',
     icon: 'i-lucide-pickaxe',
-    badgeTr: 'KristaTech v1.5.9.0 Dual-Track • 3 Dk',
-    badgeEn: 'KristaTech v1.5.9.0 Dual-Track • 3 Min',
+    badgeTr: 'KristaTech v1.5.9+ Hardening v4 • 3 Dk',
+    badgeEn: 'KristaTech v1.5.9+ Hardening v4 • 3 Min',
     readTime: '3 dk',
     titleTr: '8. KristaTech Dual-Track Madencilik Kilitleri: TX_ADAM_COINLOCK ve TX_ADAM_POWLOCK',
     titleEn: '8. KristaTech Dual-Track Miner Locks: TX_ADAM_COINLOCK & TX_ADAM_POWLOCK',
-    summaryTr: 'KRISTA v1.5.9.0 (UPGRADE_FAIRNESS & KTDIP3) Dual-Track ADAM konsensüsü (7 MN + 1 Coin-Lock + 2 Funded PoW + 1 Open PoW) için standart CScript tabanlı madenci kayıt kontratları.',
-    summaryEn: 'How to build standard CScript miner registration contracts compatible with KRISTA v1.5.9.0 (UPGRADE_FAIRNESS & KTDIP3) Dual-Track ADAM consensus (7 MN + 1 Coin-Lock + 2 Funded PoW + 1 Open PoW).',
+    summaryTr: 'KRISTA v1.5.9+ (UPGRADE_HARDENING_V4, KTDIP3 & Balanced Model D) Dual-Track ADAM konsensüsü (7+1+3 başlangıç -> 8+2+3+2 Model D) için standart ve BLS-pinlenmiş (<48B> <96B> OP_2DROP) CScript madenci kayıt kontratları.',
+    summaryEn: 'How to build standard & V4 BLS-pinned (<48B> <96B> OP_2DROP) CScript miner registration contracts compatible with KRISTA v1.5.9+ (UPGRADE_HARDENING_V4, KTDIP3 & Balanced Model D) Dual-Track ADAM consensus (7+1+3 bootstrap -> 8+2+3+2 Model D).',
     targetTab: 'builder',
     targetBuilderMode: 'wizard',
     targetTemplateId: 'coin-lock-miner',
@@ -533,26 +533,26 @@ export const SERVICE_HOWTO_GUIDES: ServiceHowToGuide[] = [
         stepNumber: 1,
         titleTr: 'Madencilik & Konsensüs Kategorisini Seçin',
         titleEn: 'Select the Mining & Consensus Category',
-        descTr: 'Kontrat Oluşturucu sol menüsünden "Madencilik & Konsensüs Kilitleri" kategorisini seçin. Burada "TX_ADAM_COINLOCK (250 KRISTA)" ve "TX_ADAM_POWLOCK (HashX11KVS • 10 KRISTA Funded / 0 KRISTA Zero-Coin)" şablonları yer alır.',
-        descEn: 'Filter by "Mining & Consensus Locks" in the Builder left sidebar to access "TX_ADAM_COINLOCK (250 KRISTA)" and "TX_ADAM_POWLOCK (HashX11KVS • 10 KRISTA Funded / 0 KRISTA Zero-Coin)" templates.'
+        descTr: 'Kontrat Oluşturucu sol menüsünden (veya Qt cüzdanda MORE ▾ -> Smart Contracts üzerinden açılan stüdyoda) "Madencilik & Konsensüs Kilitleri" kategorisini seçin. Burada "TX_ADAM_COINLOCK (250 KRISTA)" ve "TX_ADAM_POWLOCK (HashX11KVS • 10 KRISTA Funded / 0 KRISTA Zero-Coin)" şablonları yer alır.',
+        descEn: 'Filter by "Mining & Consensus Locks" in the Builder left sidebar (also accessible from the Qt wallet via MORE ▾ -> Smart Contracts) to access "TX_ADAM_COINLOCK (250 KRISTA)" and "TX_ADAM_POWLOCK (HashX11KVS • 10 KRISTA Funded / 0 KRISTA Zero-Coin)" templates.'
       },
       {
         stepNumber: 2,
-        titleTr: '33-Bayt Sıkıştırılmış Anahtar, Blok Yüksekliği CLTV ve PoW Kanıtını Ayarlayın',
-        titleEn: 'Set 33-Byte Compressed PubKey, Block-Height CLTV & PoW Proof',
-        descTr: 'Her iki şablonda da 33-bayt sıkıştırılmış açık anahtar, buna eşit PubKeyHash ve blok yüksekliği tabanlı (< 500.000.000, +2880..+5760 blok) CLTV kilidi girin. pow-miner için ek olarak 4-bayt uint32 LE Nonce (8 hex) ve 32-bayt blok hash Challenge (64 hex) sağlayın.',
-        descEn: 'Both tracks require a 33-byte compressed PubKey, matching PubKeyHash, and block-height CLTV (< 500,000,000, +2880..+5760 blocks). pow-miner also requires an exact 4-byte uint32 LE Nonce (8 hex chars) and 32-byte block hash Challenge (64 hex chars).'
+        titleTr: '33-Bayt Sıkıştırılmış Anahtar, Blok Yüksekliği CLTV, Opsiyonel V4 BLS & PoW Kanıtını Ayarlayın',
+        titleEn: 'Set 33-Byte Compressed PubKey, Block-Height CLTV, Optional V4 BLS & PoW Proof',
+        descTr: 'Her iki şablonda da 33-bayt sıkıştırılmış açık anahtar (02/03), buna eşit PubKeyHash ve blok yüksekliği tabanlı (< 500.000.000, +2880..+5760 blok) CLTV kilidi girin; Hardening v4 için opsiyonel 48B BLS PubKey + 96B BLS PoP öneki (<48B> <96B> OP_2DROP) ekleyebilirsiniz. pow-miner için ek olarak çift-hex Nonce (1..520B) ve 32-bayt blok hash Challenge (64 hex) sağlayın.',
+        descEn: 'Both tracks require a 33-byte compressed PubKey (02/03), matching PubKeyHash, and block-height CLTV (< 500,000,000, +2880..+5760 blocks), plus an optional Hardening v4 48B BLS PubKey + 96B BLS PoP prefix (<48B> <96B> OP_2DROP). pow-miner also requires an even-hex Nonce (1..520B) and exact 32-byte block hash Challenge (64 hex chars).'
       }
     ],
     notesTr: [
-      'KRISTA v1.5.9.0 (Protokol 70983, KTDIP3) 0xb4/0xb5 özel opcode kullanmaz (bunlar OP_NOP5/OP_NOP6’dır); coin-lock-miner ve pow-miner standart <PubKey> OP_DROP / 3xOP_DROP + CLTV + P2PKH dizisine derlenir.',
-      'Dual-Track komite kotaları: 7 Masternode (4.200 KRISTA) + 1 Coin-Lock (250 KRISTA, 100-blok olgunluk) + 2 Fonlu 10 KRISTA PoW-Lock + Blok 2.500+ kalıcı 1 Open-Entry PoW (0 KRISTA, 240-anahtar 15-bit HashX11KVS); Adil VRF koordinatör ağırlıkları 4.200 : 250 : 10 (≥%75 MN tabanı); net havuz %93 (Model D: %35 Pasif MN / %40 Eşit Komite [%40/11] / %15 Üretici [%12 PoM 1.25x α=0.25 + PoL 3x TX_CLTV_TIMELOCK + %3 Koord.] / %10 İmzacı LLMQ) + %7 Dev Fund.',
-      'KTDIP3 (UPGRADE_DIP3=1 tüm ağlarda) ile masternode.conf emekliye ayrılmıştır; yerel takma adlar ve anahtarlar wallet.dat (mnmeta: protx wallet_list / set_alias / remove_meta) içinde tutulur ve tip-driven sıcak düğüm keşfi aktiftir. Cüzdan TX_ADAM_COINLOCK, TX_ADAM_POWLOCK ve TX_CLTV_TIMELOCK harcamalarında BIP-65 nLockTime ve nSequence alanlarını otomatik ayarlar.'
+      'KRISTA v1.5.9+ (Protokol 70983, KTDIP3, Hardening v4) 0xb4/0xb5 özel opcode kullanmaz (bunlar OP_NOP5/OP_NOP6’dır); coin-lock-miner ve pow-miner opsiyonel V4 BLS öneki [<48B blsPubKey> <96B blsPoP> OP_2DROP] ardından standart <PubKey> OP_DROP / 3xOP_DROP + CLTV + P2PKH dizisine derlenir.',
+      'Dual-Track & Balanced Model D kotaları: 15 koltuk (8 Masternode [4.200 KRISTA] + 2 Coin-Lock [250 KRISTA, 100-blok olgunluk] + 3 Fonlu 10 KRISTA PoW-Lock + 2 Open-Entry PoW [0 KRISTA, 240-anahtar 15-bit HashX11KVS]; başlangıç 7+1+2+1); Model D MN VRF tabanı %55; net havuz %93 (Balanced Model D: %5 Pasif MN / %10 İmzacı LLMQ [V4 2/3 BFT 4/5–11/15] / %60 Eşit Komite [%60/15 = %4,00/koltuk] / %25 Üretici [%22 Staker PoM 1.25x α=0.25 + PoL 3x TX_CLTV_TIMELOCK + PoB 6x, %3 Koord.]) + %7 Dev Fund.',
+      'KTDIP3 (UPGRADE_DIP3=1 tüm ağlarda) ve Hardening v3/v4 (Height 1) aktiftir; yerel takma adlar wallet.dat (mnmeta: protx wallet_list / set_alias / remove_meta) içinde tutulur, Qt cüzdanda MORE ▾ -> Smart Contracts menüsü sunulur ve cüzdan TX_ADAM_COINLOCK, TX_ADAM_POWLOCK, TX_CLTV_TIMELOCK harcamalarında BIP-65 nLockTime/nSequence ile BIP-341 Tapscript ECDSA TapSighash alanlarını otomatik hesaplar.'
     ],
     notesEn: [
-      'KRISTA v1.5.9.0 (Protocol 70983, KTDIP3) does NOT use custom 0xb4/0xb5 opcodes (those are OP_NOP5/OP_NOP6); coin-lock-miner and pow-miner compile to standard <PubKey> OP_DROP / 3xOP_DROP + CLTV + P2PKH CScripts.',
-      'Dual-Track committee quotas: 7 Masternodes (4,200 KRISTA) + 1 Coin-Lock (250 KRISTA, 100-conf inputs) + 2 Funded 10 KRISTA PoW-Lock + 1 permanent Block 2,500+ Open-Entry PoW (0 KRISTA, 240-key 15-bit HashX11KVS); Fair VRF weights 4,200 : 250 : 10 (≥75% MN floor); 93% net pool (Model D: 35% Passive MN / 40% Equal Committee [40%/11] / 15% Producer [12% PoM 1.25x α=0.25 + PoL 3x TX_CLTV_TIMELOCK + 3% Coord] / 10% Signer-Only LLMQ) + 7% Dev Fund.',
-      'Under KTDIP3 (UPGRADE_DIP3=1 across Mainnet, Testnet & Regtest), legacy masternode.conf is retired into wallet.dat mnmeta (protx wallet_list / set_alias / remove_meta) with tip-driven hot node discovery, and the wallet automatically populates BIP-65 CLTV nLockTime/nSequence when spending TX_ADAM_COINLOCK, TX_ADAM_POWLOCK, or TX_CLTV_TIMELOCK outputs.'
+      'KRISTA v1.5.9+ (Protocol 70983, KTDIP3, Hardening v4) does NOT use custom 0xb4/0xb5 opcodes (those are OP_NOP5/OP_NOP6); coin-lock-miner and pow-miner compile to optional V4 BLS prefix [<48B blsPubKey> <96B blsPoP> OP_2DROP] + standard <PubKey> OP_DROP / 3xOP_DROP + CLTV + P2PKH CScripts.',
+      'Dual-Track & Balanced Model D quotas: 15 seats (8 Masternodes [4,200 KRISTA] + 2 Coin-Lock [250 KRISTA, 100-conf inputs] + 3 Funded 10 KRISTA PoW-Lock + 2 Open-Entry PoW [0 KRISTA, 240-key 15-bit HashX11KVS]; bootstrap 7+1+2+1); Model D MN VRF floor 55%; 93% net pool (Balanced Model D: 5% Passive MN / 10% Signer-Only LLMQ [V4 2/3 BFT 4/5–11/15] / 60% Equal Committee [60%/15 = 4.00%/seat] / 25% Producer [22% Staker PoM 1.25x α=0.25 + PoL 3x TX_CLTV_TIMELOCK + PoB 6x, 3% Coord]) + 7% Dev Fund.',
+      'Under KTDIP3 (UPGRADE_DIP3=1 across all networks) and Hardening v3/v4 (Height 1), legacy masternode.conf is retired into wallet.dat mnmeta (protx wallet_list / set_alias / remove_meta), Qt exposes MORE ▾ -> Smart Contracts, and the wallet automatically sets BIP-65 CLTV nLockTime/nSequence plus BIP-341 Tapscript ECDSA TapSighash when spending TX_ADAM_COINLOCK, TX_ADAM_POWLOCK, or TX_CLTV_TIMELOCK outputs.'
     ]
   }
 ]

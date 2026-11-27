@@ -1,9 +1,6 @@
 import crypto from 'node:crypto'
-import pkg from 'elliptic'
+import { secp256k1 } from '@noble/curves/secp256k1'
 import type { NetworkType } from './rpc'
-
-const { ec: EC } = pkg
-const secp256k1 = new EC('secp256k1')
 
 // Standard BIP-341 NUMS (Nothing Up My Sleeve) x-only internal public key
 export const DEFAULT_TAPROOT_INTERNAL_KEY =
@@ -42,6 +39,7 @@ export const OPCODES = {
   OP_ENDIF: 0x68,
   OP_VERIFY: 0x69,
   OP_RETURN: 0x6a,
+  OP_2DROP: 0x6d,
   OP_DROP: 0x75,
   OP_DUP: 0x76,
   OP_EQUAL: 0x87,
@@ -101,6 +99,7 @@ const OPCODE_NAMES: Record<number, string> = {
   0x68: 'OP_ENDIF',
   0x69: 'OP_VERIFY',
   0x6a: 'OP_RETURN',
+  0x6d: 'OP_2DROP',
   0x75: 'OP_DROP',
   0x76: 'OP_DUP',
   0x87: 'OP_EQUAL',
@@ -202,9 +201,9 @@ export function isValidPubkeyHex(pk: unknown): pk is string {
     (lower.length === 130 && lower.startsWith('04'))
   if (!isValidFormat) return false
   try {
-    const kp = secp256k1.keyFromPublic(lower, 'hex')
-    const pt = kp.getPublic()
-    return Boolean(kp.validate().result && pt && !pt.isInfinity() && pt.validate())
+    const pt = secp256k1.ProjectivePoint.fromHex(lower)
+    pt.assertValidity()
+    return !pt.equals(secp256k1.ProjectivePoint.ZERO)
   } catch {
     return false
   }
@@ -236,7 +235,6 @@ export const MAX_MESCAL_INPUT_LENGTH = 100_000
 export const MAX_SCRIPT_ELEMENT_SIZE = 520
 export const MIN_SCRIPT_NUM = -2147483647n
 export const MAX_SCRIPT_NUM = 2147483647n
-const SECP256K1_ORDER = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n
 const MAX_INT64 = 9223372036854775807n
 const MIN_INT64 = -9223372036854775807n
 const MAX_UINT32 = 4294967295n
@@ -679,10 +677,22 @@ export function extractBasicParams(basicObj: Record<string, any>): Record<string
     if (!pubkeyHash && isValidPubkeyHex(pubkey)) {
       pubkeyHash = hash160(Buffer.from(pubkey, 'hex')).toString('hex')
     }
+    const blsPubKey =
+      basicObj.blsPubKey ??
+      basicObj['bls-pubkey'] ??
+      basicObj.blsPubkey ??
+      findInput(['bls-pubkey', 'blspubkey'])
+    const blsPoP =
+      basicObj.blsPoP ??
+      basicObj['bls-pop'] ??
+      basicObj.blsPop ??
+      findInput(['bls-pop', 'blspop'])
     return {
       pubkey,
       time,
-      'pubkey-hash': pubkeyHash
+      'pubkey-hash': pubkeyHash,
+      ...(blsPubKey !== undefined ? { blsPubKey } : {}),
+      ...(blsPoP !== undefined ? { blsPoP } : {})
     }
   }
 
@@ -708,16 +718,63 @@ export function extractBasicParams(basicObj: Record<string, any>): Record<string
     if (!pubkeyHash && isValidPubkeyHex(pubkey)) {
       pubkeyHash = hash160(Buffer.from(pubkey, 'hex')).toString('hex')
     }
+    const blsPubKey =
+      basicObj.blsPubKey ??
+      basicObj['bls-pubkey'] ??
+      basicObj.blsPubkey ??
+      findInput(['bls-pubkey', 'blspubkey'])
+    const blsPoP =
+      basicObj.blsPoP ??
+      basicObj['bls-pop'] ??
+      basicObj.blsPop ??
+      findInput(['bls-pop', 'blspop'])
     return {
       nonce,
       challenge,
       pubkey,
       time,
-      'pubkey-hash': pubkeyHash
+      'pubkey-hash': pubkeyHash,
+      ...(blsPubKey !== undefined ? { blsPubKey } : {}),
+      ...(blsPoP !== undefined ? { blsPoP } : {})
     }
   }
 
   return { ...basicObj }
+}
+
+function resolveOptionalV4BlsPrefix(
+  params: Record<string, any>,
+  roleName: string
+): { ok: true; prefixParts: Buffer[] } | { ok: false; error: string } {
+  const rawPk = params.blsPubKey
+  const rawPoP = params.blsPoP
+  const hasPk = rawPk !== undefined && rawPk !== null && String(rawPk).trim() !== ''
+  const hasPoP = rawPoP !== undefined && rawPoP !== null && String(rawPoP).trim() !== ''
+  if (!hasPk && !hasPoP) {
+    return { ok: true, prefixParts: [] }
+  }
+  if (!hasPk || !hasPoP) {
+    return {
+      ok: false,
+      error: `${roleName} V4 BLS prefix requires both 48-byte bls-pubkey and 96-byte bls-pop`
+    }
+  }
+  const cleanPk = String(rawPk).trim().replace(/^0x/i, '')
+  const cleanPoP = String(rawPoP).trim().replace(/^0x/i, '')
+  if (!isHex(cleanPk) || cleanPk.length !== 96) {
+    return { ok: false, error: `Invalid bls-pubkey in ${roleName} (must be 96 hex chars / 48 bytes)` }
+  }
+  if (!isHex(cleanPoP) || cleanPoP.length !== 192) {
+    return { ok: false, error: `Invalid bls-pop in ${roleName} (must be 192 hex chars / 96 bytes)` }
+  }
+  return {
+    ok: true,
+    prefixParts: [
+      pushData(Buffer.from(cleanPk, 'hex')),
+      pushData(Buffer.from(cleanPoP, 'hex')),
+      Buffer.from([OPCODES.OP_2DROP])
+    ]
+  }
 }
 
 function compileBasicObj(
@@ -745,6 +802,9 @@ function compileBasicObj(
     if (params.mode === 'cpp-push-hash160') {
       // C++ mescal.cpp legacy pattern: <val> OP_HASH160
       const dataBuf = isHex(rawVal) ? Buffer.from(rawVal, 'hex') : Buffer.from(rawVal, 'utf8')
+      if (dataBuf.length > MAX_SCRIPT_ELEMENT_SIZE) {
+        return { ok: false, error: 'hash160 data exceeds MAX_SCRIPT_ELEMENT_SIZE (520 bytes)' }
+      }
       outParts.push(pushData(dataBuf))
       outParts.push(Buffer.from([OPCODES.OP_HASH160]))
     } else if (params.mode === 'hash-equalverify') {
@@ -855,10 +915,13 @@ function compileBasicObj(
     if (inConditionExpr) {
       return { ok: false, error: 'coin-lock-miner cannot be used inside an if-condition expression' }
     }
-    // Real KristaTech Core TX_ADAM_COINLOCK script:
-    // <MinerPubKey> OP_DROP <LockTime> OP_CHECKLOCKTIMEVERIFY OP_DROP OP_DUP OP_HASH160 <PubKeyHash> OP_EQUALVERIFY OP_CHECKSIG
-    if (!isValidPubkeyHex(params.pubkey)) {
-      return { ok: false, error: 'Invalid miner pubkey in coin-lock-miner' }
+    // Real KristaTech Core TX_ADAM_COINLOCK script (optional V4 leading BLS prefix):
+    // [<48B BLSPubKey> <96B BLSPoP> OP_2DROP] <MinerPubKey(33B)> OP_DROP <LockTime> OP_CHECKLOCKTIMEVERIFY OP_DROP OP_DUP OP_HASH160 <PubKeyHash> OP_EQUALVERIFY OP_CHECKSIG
+    if (!isValidCompressedPubkeyHex(params.pubkey)) {
+      return {
+        ok: false,
+        error: 'Invalid miner pubkey in coin-lock-miner (must be 33-byte compressed public key starting with 02/03)'
+      }
     }
     const lockTime = getIntFromVal(params.time)
     if (lockTime === null || lockTime < 0n || lockTime > MAX_UINT32) {
@@ -868,6 +931,11 @@ function compileBasicObj(
     if (typeof pkHash !== 'string' || !isHex(pkHash) || pkHash.length !== 40) {
       return { ok: false, error: 'Invalid pubkey-hash in coin-lock-miner (must be 40 hex chars)' }
     }
+    const blsRes = resolveOptionalV4BlsPrefix(params, 'coin-lock-miner')
+    if (!blsRes.ok) {
+      return { ok: false, error: blsRes.error }
+    }
+    outParts.push(...blsRes.prefixParts)
     outParts.push(pushData(Buffer.from(params.pubkey, 'hex')))
     outParts.push(Buffer.from([OPCODES.OP_DROP]))
     outParts.push(pushInt64(lockTime))
@@ -879,12 +947,15 @@ function compileBasicObj(
     if (inConditionExpr) {
       return { ok: false, error: 'pow-miner cannot be used inside an if-condition expression' }
     }
-    // Real KristaTech Core TX_ADAM_POWLOCK script (KRISTA v1.5.9.0):
-    // <Nonce(4B LE)> <Challenge(32B)> <MinerPubKey(33B)> OP_DROP OP_DROP OP_DROP <LockTime> OP_CHECKLOCKTIMEVERIFY OP_DROP OP_DUP OP_HASH160 <PubKeyHash(20B)> OP_EQUALVERIFY OP_CHECKSIG
+    // Real KristaTech Core TX_ADAM_POWLOCK script (optional V4 leading BLS prefix):
+    // [<48B BLSPubKey> <96B BLSPoP> OP_2DROP] <Nonce(1..520B)> <Challenge(32B)> <MinerPubKey(33B)> OP_DROP OP_DROP OP_DROP <LockTime> OP_CHECKLOCKTIMEVERIFY OP_DROP OP_DUP OP_HASH160 <PubKeyHash(20B)> OP_EQUALVERIFY OP_CHECKSIG
     let noncePush: Buffer | null = null
-    if (typeof params.nonce === 'string' && isHex(params.nonce) && params.nonce.length >= 2) {
-      noncePush = pushData(Buffer.from(params.nonce, 'hex'))
-    } else {
+    if (typeof params.nonce === 'string') {
+      const cleanNonce = params.nonce.trim()
+      if (isHex(cleanNonce) && cleanNonce.length >= 2 && cleanNonce.length <= MAX_SCRIPT_ELEMENT_SIZE * 2) {
+        noncePush = pushData(Buffer.from(cleanNonce, 'hex'))
+      }
+    } else if (typeof params.nonce === 'number' || typeof params.nonce === 'bigint') {
       const nonceVal = getIntFromVal(params.nonce)
       if (nonceVal !== null && nonceVal >= 0n && nonceVal <= MAX_UINT32) {
         const le4 = Buffer.alloc(4)
@@ -893,23 +964,24 @@ function compileBasicObj(
       }
     }
     if (!noncePush) {
-      return { ok: false, error: 'Invalid nonce in pow-miner (must be hex string or uint32 integer 0..4294967295)' }
-    }
-    const challengeRaw = params.challenge
-    let challengePush: Buffer | null = null
-    if (typeof challengeRaw === 'string' && isHex(challengeRaw) && challengeRaw.length >= 2) {
-      challengePush = pushData(Buffer.from(challengeRaw, 'hex'))
-    } else {
-      const challengeInt = getIntFromVal(challengeRaw)
-      if (challengeInt !== null && challengeInt > 0n && challengeInt <= MAX_INT64) {
-        challengePush = pushInt64(challengeInt)
+      return {
+        ok: false,
+        error: 'Invalid nonce in pow-miner (must be even-length hex 1..520 bytes or uint32 integer 0..4294967295)'
       }
     }
-    if (!challengePush) {
-      return { ok: false, error: 'Invalid challenge in pow-miner (must be hex string or positive integer)' }
+    const challengeRaw = params.challenge
+    if (typeof challengeRaw !== 'string' || !isHex(challengeRaw.trim()) || challengeRaw.trim().length !== 64) {
+      return {
+        ok: false,
+        error: 'Invalid challenge in pow-miner (must be exact 64-char hex / 32 bytes)'
+      }
     }
-    if (!isValidPubkeyHex(params.pubkey)) {
-      return { ok: false, error: 'Invalid miner pubkey in pow-miner' }
+    const challengePush = pushData(Buffer.from(challengeRaw.trim(), 'hex'))
+    if (!isValidCompressedPubkeyHex(params.pubkey)) {
+      return {
+        ok: false,
+        error: 'Invalid miner pubkey in pow-miner (must be 33-byte compressed public key starting with 02/03)'
+      }
     }
     const lockTime = getIntFromVal(params.time)
     if (lockTime === null || lockTime < 0n || lockTime > MAX_UINT32) {
@@ -919,6 +991,11 @@ function compileBasicObj(
     if (typeof pkHash !== 'string' || !isHex(pkHash) || pkHash.length !== 40) {
       return { ok: false, error: 'Invalid pubkey-hash in pow-miner (must be 40 hex chars)' }
     }
+    const blsRes = resolveOptionalV4BlsPrefix(params, 'pow-miner')
+    if (!blsRes.ok) {
+      return { ok: false, error: blsRes.error }
+    }
+    outParts.push(...blsRes.prefixParts)
     outParts.push(noncePush)
     outParts.push(challengePush)
     outParts.push(pushData(Buffer.from(params.pubkey, 'hex')))
@@ -928,6 +1005,11 @@ function compileBasicObj(
     outParts.push(Buffer.from([OPCODES.OP_DUP, OPCODES.OP_HASH160]))
     outParts.push(pushData(Buffer.from(pkHash, 'hex')))
     outParts.push(Buffer.from([OPCODES.OP_EQUALVERIFY, OPCODES.OP_CHECKSIG]))
+  } else if (role === 'stack-input') {
+    if (!inConditionExpr) {
+      return { ok: false, error: 'stack-input can only be used inside an if-condition expression' }
+    }
+    // Consumes boolean expression value from witness/scriptSig stack before OP_IF (emits 0 bytes)
   } else {
     return { ok: false, error: `Unknown basic role: ${role}` }
   }
@@ -1436,24 +1518,32 @@ export function compileScriptToTaproot(
   const merkleRoot = taggedHash('TapLeaf', leafData)
 
   let internalKeyBuf = Buffer.from(cleanPubkey, 'hex')
-  let P: any
+  let P: InstanceType<typeof secp256k1.ProjectivePoint>
   try {
-    P = secp256k1.keyFromPublic(Buffer.concat([Buffer.from([0x02]), internalKeyBuf])).getPublic()
-    if (!P || P.isInfinity()) {
+    P = secp256k1.ProjectivePoint.fromHex('02' + cleanPubkey)
+    P.assertValidity()
+    if (P.equals(secp256k1.ProjectivePoint.ZERO)) {
       throw new Error('Invalid point')
     }
   } catch {
     cleanPubkey = DEFAULT_TAPROOT_INTERNAL_KEY
     internalKeyBuf = Buffer.from(cleanPubkey, 'hex')
-    P = secp256k1.keyFromPublic(Buffer.concat([Buffer.from([0x02]), internalKeyBuf])).getPublic()
+    P = secp256k1.ProjectivePoint.fromHex('02' + cleanPubkey)
   }
 
   const tweakHash = taggedHash('TapTweak', Buffer.concat([internalKeyBuf, merkleRoot]))
-  const tweakKey = secp256k1.keyFromPrivate(tweakHash)
-  const Q = P.add(tweakKey.getPublic())
+  const tweakScalar = BigInt('0x' + tweakHash.toString('hex'))
+  if (tweakScalar <= 0n || tweakScalar >= secp256k1.CURVE.n) {
+    throw new Error('Invalid TapTweak scalar (out of secp256k1 curve order)')
+  }
+  const Q = P.add(secp256k1.ProjectivePoint.BASE.multiply(tweakScalar))
+  if (Q.equals(secp256k1.ProjectivePoint.ZERO)) {
+    throw new Error('Invalid tweaked Taproot point (point at infinity)')
+  }
 
-  const qXHex = Q.getX().toString('hex', 64)
-  const parity = Q.getY().isOdd() ? 1 : 0
+  const affineQ = Q.toAffine()
+  const qXHex = affineQ.x.toString(16).padStart(64, '0')
+  const parity = Number(affineQ.y & 1n)
   const qXBuf = Buffer.from(qXHex, 'hex')
 
   // Witness v1 scriptPubKey: OP_1 (0x51) + 0x20 + 32-byte tweaked pubkey
@@ -1736,42 +1826,80 @@ function decompileRange(
     const i = posRef.idx
     const op = chunks[i]!.opcode
 
-    if (stopOnIfElseEndif && (op === OPCODES.OP_IF || op === OPCODES.OP_ELSE || op === OPCODES.OP_ENDIF)) {
+    if (op === OPCODES.OP_NOTIF) {
+      return { ok: false, error: 'OP_NOTIF is not supported in MESCAL contracts' }
+    }
+
+    if (stopOnIfElseEndif && (op === OPCODES.OP_ELSE || op === OPCODES.OP_ENDIF)) {
       return { ok: true }
     }
 
-    // 0a. pow-miner (TX_ADAM_POWLOCK):
-    // <Nonce> <Challenge> <MinerPubKey> OP_DROP OP_DROP OP_DROP <LockTime> OP_CHECKLOCKTIMEVERIFY OP_DROP OP_DUP OP_HASH160 <PubKeyHash> OP_EQUALVERIFY OP_CHECKSIG
+    // Optional Core V4 leading 3-token BLS prefix (<48B blsPubKey> <96B blsPoP> OP_2DROP)
+    let hasV4BlsPrefix = false
+    let blsPubKeyHex: string | undefined
+    let blsPoPHex: string | undefined
+    let minerStart = i
     if (
-      i + 13 < endIdx &&
-      (isScriptNumChunk(chunks[i]!) || Boolean(chunks[i]!.data)) &&
-      (isScriptNumChunk(chunks[i + 1]!) || Boolean(chunks[i + 1]!.data)) &&
-      isPubkeyChunk(chunks[i + 2]!) &&
-      chunks[i + 3]!.opcode === OPCODES.OP_DROP &&
-      chunks[i + 4]!.opcode === OPCODES.OP_DROP &&
-      chunks[i + 5]!.opcode === OPCODES.OP_DROP &&
-      isScriptNumChunk(chunks[i + 6]!) &&
-      chunks[i + 7]!.opcode === OPCODES.OP_CHECKLOCKTIMEVERIFY &&
-      chunks[i + 8]!.opcode === OPCODES.OP_DROP &&
-      chunks[i + 9]!.opcode === OPCODES.OP_DUP &&
-      chunks[i + 10]!.opcode === OPCODES.OP_HASH160 &&
-      chunks[i + 11]!.data?.length === 20 &&
-      chunks[i + 12]!.opcode === OPCODES.OP_EQUALVERIFY &&
-      chunks[i + 13]!.opcode === OPCODES.OP_CHECKSIG
+      i + 2 < endIdx &&
+      chunks[i]!.data?.length === 48 &&
+      chunks[i + 1]!.data?.length === 96 &&
+      chunks[i + 2]!.opcode === OPCODES.OP_2DROP
     ) {
-      const nonceChunk = chunks[i]!
+      hasV4BlsPrefix = true
+      blsPubKeyHex = chunks[i]!.data!.toString('hex')
+      blsPoPHex = chunks[i + 1]!.data!.toString('hex')
+      minerStart = i + 3
+    }
+
+    // 0a. pow-miner (TX_ADAM_POWLOCK):
+    // [<48B blsPubKey> <96B blsPoP> OP_2DROP] <Nonce> <Challenge> <MinerPubKey> OP_DROP OP_DROP OP_DROP <LockTime> OP_CHECKLOCKTIMEVERIFY OP_DROP OP_DUP OP_HASH160 <PubKeyHash> OP_EQUALVERIFY OP_CHECKSIG
+    if (
+      minerStart + 13 < endIdx &&
+      (isScriptNumChunk(chunks[minerStart]!) || Boolean(chunks[minerStart]!.data)) &&
+      (hasV4BlsPrefix
+        ? chunks[minerStart + 1]!.data?.length === 32
+        : isScriptNumChunk(chunks[minerStart + 1]!) || Boolean(chunks[minerStart + 1]!.data)) &&
+      isPubkeyChunk(chunks[minerStart + 2]!) &&
+      (!hasV4BlsPrefix || chunks[minerStart + 2]!.data?.length === 33) &&
+      chunks[minerStart + 3]!.opcode === OPCODES.OP_DROP &&
+      chunks[minerStart + 4]!.opcode === OPCODES.OP_DROP &&
+      chunks[minerStart + 5]!.opcode === OPCODES.OP_DROP &&
+      isScriptNumChunk(chunks[minerStart + 6]!) &&
+      chunks[minerStart + 7]!.opcode === OPCODES.OP_CHECKLOCKTIMEVERIFY &&
+      chunks[minerStart + 8]!.opcode === OPCODES.OP_DROP &&
+      chunks[minerStart + 9]!.opcode === OPCODES.OP_DUP &&
+      chunks[minerStart + 10]!.opcode === OPCODES.OP_HASH160 &&
+      chunks[minerStart + 11]!.data?.length === 20 &&
+      chunks[minerStart + 12]!.opcode === OPCODES.OP_EQUALVERIFY &&
+      chunks[minerStart + 13]!.opcode === OPCODES.OP_CHECKSIG
+    ) {
+      const nonceChunk = chunks[minerStart]!
       const nonceHex =
         nonceChunk.data && nonceChunk.data.length > 0
           ? nonceChunk.data.toString('hex')
           : serializeScriptNum(chunkToBigInt(nonceChunk)).toString('hex') || '00'
-      const chChunk = chunks[i + 1]!
+      const chChunk = chunks[minerStart + 1]!
       const challenge =
         chChunk.data && chChunk.data.length > 0
           ? chChunk.data.toString('hex')
           : serializeScriptNum(chunkToBigInt(chChunk)).toString('hex') || '00'
-      const pubkey = chunks[i + 2]!.data!.toString('hex')
-      const time = Number(chunkToBigInt(chunks[i + 6]!))
-      const pkHash = chunks[i + 11]!.data!.toString('hex')
+      const pubkey = chunks[minerStart + 2]!.data!.toString('hex')
+      const time = Number(chunkToBigInt(chunks[minerStart + 6]!))
+      const pkHash = chunks[minerStart + 11]!.data!.toString('hex')
+
+      const powInputs: MescalInputEntry[] = [
+        { name: 'nonce', type: 'string', value: nonceHex },
+        { name: 'challenge', type: 'string', value: challenge },
+        { name: 'pubkey', type: 'pubkey', value: pubkey },
+        { name: 'lock-time', type: 'int', value: time },
+        { name: 'pubkey-hash', type: 'string', value: pkHash }
+      ]
+      if (hasV4BlsPrefix && blsPubKeyHex && blsPoPHex) {
+        powInputs.push(
+          { name: 'bls-pubkey', type: 'bls-pubkey', value: blsPubKeyHex },
+          { name: 'bls-pop', type: 'bls-pop', value: blsPoPHex }
+        )
+      }
 
       outActions.push({
         name: 'pow-miner',
@@ -1782,36 +1910,46 @@ function decompileRange(
         pubkey,
         time,
         'pubkey-hash': pkHash,
-        inputs: [
-          { name: 'nonce', type: 'string', value: nonceHex },
-          { name: 'challenge', type: 'string', value: challenge },
-          { name: 'pubkey', type: 'pubkey', value: pubkey },
-          { name: 'lock-time', type: 'int', value: time },
-          { name: 'pubkey-hash', type: 'string', value: pkHash }
-        ]
+        ...(hasV4BlsPrefix && blsPubKeyHex && blsPoPHex
+          ? { blsPubKey: blsPubKeyHex, blsPoP: blsPoPHex }
+          : {}),
+        inputs: powInputs
       })
-      posRef.idx += 14
+      posRef.idx = minerStart + 14
       continue
     }
 
     // 0b. coin-lock-miner (TX_ADAM_COINLOCK):
-    // <MinerPubKey> OP_DROP <LockTime> OP_CHECKLOCKTIMEVERIFY OP_DROP OP_DUP OP_HASH160 <PubKeyHash> OP_EQUALVERIFY OP_CHECKSIG
+    // [<48B blsPubKey> <96B blsPoP> OP_2DROP] <MinerPubKey> OP_DROP <LockTime> OP_CHECKLOCKTIMEVERIFY OP_DROP OP_DUP OP_HASH160 <PubKeyHash> OP_EQUALVERIFY OP_CHECKSIG
     if (
-      i + 9 < endIdx &&
-      isPubkeyChunk(chunks[i]!) &&
-      chunks[i + 1]!.opcode === OPCODES.OP_DROP &&
-      isScriptNumChunk(chunks[i + 2]!) &&
-      chunks[i + 3]!.opcode === OPCODES.OP_CHECKLOCKTIMEVERIFY &&
-      chunks[i + 4]!.opcode === OPCODES.OP_DROP &&
-      chunks[i + 5]!.opcode === OPCODES.OP_DUP &&
-      chunks[i + 6]!.opcode === OPCODES.OP_HASH160 &&
-      chunks[i + 7]!.data?.length === 20 &&
-      chunks[i + 8]!.opcode === OPCODES.OP_EQUALVERIFY &&
-      chunks[i + 9]!.opcode === OPCODES.OP_CHECKSIG
+      minerStart + 9 < endIdx &&
+      isPubkeyChunk(chunks[minerStart]!) &&
+      (!hasV4BlsPrefix || chunks[minerStart]!.data?.length === 33) &&
+      chunks[minerStart + 1]!.opcode === OPCODES.OP_DROP &&
+      isScriptNumChunk(chunks[minerStart + 2]!) &&
+      chunks[minerStart + 3]!.opcode === OPCODES.OP_CHECKLOCKTIMEVERIFY &&
+      chunks[minerStart + 4]!.opcode === OPCODES.OP_DROP &&
+      chunks[minerStart + 5]!.opcode === OPCODES.OP_DUP &&
+      chunks[minerStart + 6]!.opcode === OPCODES.OP_HASH160 &&
+      chunks[minerStart + 7]!.data?.length === 20 &&
+      chunks[minerStart + 8]!.opcode === OPCODES.OP_EQUALVERIFY &&
+      chunks[minerStart + 9]!.opcode === OPCODES.OP_CHECKSIG
     ) {
-      const pubkey = chunks[i]!.data!.toString('hex')
-      const time = Number(chunkToBigInt(chunks[i + 2]!))
-      const pkHash = chunks[i + 7]!.data!.toString('hex')
+      const pubkey = chunks[minerStart]!.data!.toString('hex')
+      const time = Number(chunkToBigInt(chunks[minerStart + 2]!))
+      const pkHash = chunks[minerStart + 7]!.data!.toString('hex')
+
+      const coinLockInputs: MescalInputEntry[] = [
+        { name: 'pubkey', type: 'pubkey', value: pubkey },
+        { name: 'lock-time', type: 'int', value: time },
+        { name: 'pubkey-hash', type: 'string', value: pkHash }
+      ]
+      if (hasV4BlsPrefix && blsPubKeyHex && blsPoPHex) {
+        coinLockInputs.push(
+          { name: 'bls-pubkey', type: 'bls-pubkey', value: blsPubKeyHex },
+          { name: 'bls-pop', type: 'bls-pop', value: blsPoPHex }
+        )
+      }
 
       outActions.push({
         name: 'coin-lock-miner',
@@ -1820,13 +1958,12 @@ function decompileRange(
         pubkey,
         time,
         'pubkey-hash': pkHash,
-        inputs: [
-          { name: 'pubkey', type: 'pubkey', value: pubkey },
-          { name: 'lock-time', type: 'int', value: time },
-          { name: 'pubkey-hash', type: 'string', value: pkHash }
-        ]
+        ...(hasV4BlsPrefix && blsPubKeyHex && blsPoPHex
+          ? { blsPubKey: blsPubKeyHex, blsPoP: blsPoPHex }
+          : {}),
+        inputs: coinLockInputs
       })
-      posRef.idx += 10
+      posRef.idx = minerStart + 10
       continue
     }
 
@@ -2026,6 +2163,13 @@ function decompileRange(
           break
         }
       }
+      if (expressions.length === 0) {
+        expressions.push({
+          name: 'stack-input',
+          type: 'basic',
+          role: 'stack-input'
+        })
+      }
 
       posRef.idx++ // skip OP_IF
       const trueBranch: any[] = []
@@ -2037,6 +2181,9 @@ function decompileRange(
         posRef.idx++ // skip OP_ELSE
         const resFalse = decompileRange(chunks, posRef, endIdx, falseBranch, true, depth + 1)
         if (!resFalse.ok) return resFalse
+        if (posRef.idx < endIdx && chunks[posRef.idx]!.opcode === OPCODES.OP_ELSE) {
+          return { ok: false, error: 'Duplicate OP_ELSE in MESCAL contract' }
+        }
       }
 
       if (posRef.idx >= endIdx || chunks[posRef.idx]!.opcode !== OPCODES.OP_ENDIF) {
@@ -2419,39 +2566,47 @@ export function generateKristaKeypair(
     privBuf = crypto.randomBytes(32)
   }
 
-  let scalar = BigInt('0x' + privBuf.toString('hex'))
-  if (scalar <= 0n || scalar >= SECP256K1_ORDER) {
-    privBuf = sha256(privBuf)
-    scalar = BigInt('0x' + privBuf.toString('hex'))
-    if (scalar <= 0n || scalar >= SECP256K1_ORDER) {
-      privBuf = Buffer.alloc(32, 0)
-      privBuf[31] = 1
+  let wifPayload: Buffer | null = null
+  try {
+    if (!secp256k1.utils.isValidPrivateKey(privBuf)) {
+      const nextBuf = sha256(privBuf)
+      privBuf.fill(0)
+      privBuf = nextBuf
+      if (!secp256k1.utils.isValidPrivateKey(privBuf)) {
+        privBuf.fill(0)
+        privBuf = Buffer.alloc(32, 0)
+        privBuf[31] = 1
+      }
     }
-  }
 
-  const key = secp256k1.keyFromPrivate(privBuf)
-  const pubCompressedHex = key.getPublic(true, 'hex')
-  const pubCompressedBuf = Buffer.from(pubCompressedHex, 'hex')
-  const xOnlyPubkey = pubCompressedHex.slice(2)
-  const pkHash = hash160(pubCompressedBuf)
+    const privateKeyHex = privBuf.toString('hex')
+    const pubCompressedBuf = Buffer.from(secp256k1.getPublicKey(privBuf, true))
+    const pubCompressedHex = pubCompressedBuf.toString('hex').toLowerCase()
+    const xOnlyPubkey = pubCompressedHex.slice(2)
+    const pkHash = hash160(pubCompressedBuf)
 
-  // From src/chainparams.cpp:
-  // Mainnet PUBKEY_ADDRESS = [10, 100] ('KT...'), SECRET_KEY = [43]
-  // Testnet/Regtest PUBKEY_ADDRESS = [24, 181] ('kt...'), SECRET_KEY = [239]
-  const addrPrefix = network === 'mainnet' ? [10, 100] : [24, 181]
-  const wifPrefix = network === 'mainnet' ? [43] : [239]
+    // From src/chainparams.cpp:
+    // Mainnet PUBKEY_ADDRESS = [10, 100] ('KT...'), SECRET_KEY = [43]
+    // Testnet/Regtest PUBKEY_ADDRESS = [24, 181] ('kt...'), SECRET_KEY = [239]
+    const addrPrefix = network === 'mainnet' ? [10, 100] : [24, 181]
+    const wifPrefix = network === 'mainnet' ? [43] : [239]
 
-  const address = base58CheckEncode(addrPrefix, pkHash)
-  const wif = base58CheckEncode(wifPrefix, Buffer.concat([privBuf, Buffer.from([0x01])]))
+    const address = base58CheckEncode(addrPrefix, pkHash)
+    wifPayload = Buffer.concat([privBuf, Buffer.from([0x01])])
+    const wif = base58CheckEncode(wifPrefix, wifPayload)
 
-  return {
-    network,
-    privateKeyHex: privBuf.toString('hex'),
-    wif,
-    publicKeyCompressed: pubCompressedHex,
-    xOnlyPubkey,
-    pubkeyHash160: pkHash.toString('hex'),
-    address
+    return {
+      network,
+      privateKeyHex,
+      wif,
+      publicKeyCompressed: pubCompressedHex,
+      xOnlyPubkey,
+      pubkeyHash160: pkHash.toString('hex'),
+      address
+    }
+  } finally {
+    privBuf.fill(0)
+    if (wifPayload) wifPayload.fill(0)
   }
 }
 
@@ -2488,6 +2643,7 @@ export function buildUnlockScriptSig(
   leafScriptHex?: string
   controlBlockHex?: string
   isTaprootScriptPath: boolean
+  taprootScriptPathAppended: boolean
 } {
   const parts: Buffer[] = []
   const stackDescription: string[] = []
@@ -2573,41 +2729,46 @@ export function decodeWifOrPrivKey(wifOrHex: string): {
     return { valid: false, privateKeyHex: '', publicKeyCompressed: '', error: 'Empty private key' }
   }
 
+  let body: Buffer | null = null
   let privBuf: Buffer | null = null
-  if (isHex(cleaned) && cleaned.length === 64) {
-    privBuf = Buffer.from(cleaned, 'hex')
-  } else {
-    const body = base58CheckDecode(cleaned)
-    if (body && (body.length === 33 || (body.length === 34 && body[33] === 0x01))) {
-      privBuf = body.subarray(1, 33)
+  try {
+    if (isHex(cleaned) && cleaned.length === 64) {
+      privBuf = Buffer.from(cleaned, 'hex')
+    } else {
+      body = base58CheckDecode(cleaned)
+      if (body && (body.length === 33 || (body.length === 34 && body[33] === 0x01))) {
+        privBuf = body.subarray(1, 33)
+      }
     }
-  }
 
-  if (!privBuf || privBuf.length !== 32) {
+    if (!privBuf || privBuf.length !== 32) {
+      return {
+        valid: false,
+        privateKeyHex: '',
+        publicKeyCompressed: '',
+        error: 'Invalid WIF or 64-char hex private key'
+      }
+    }
+
+    if (!secp256k1.utils.isValidPrivateKey(privBuf)) {
+      return {
+        valid: false,
+        privateKeyHex: '',
+        publicKeyCompressed: '',
+        error: 'Private key scalar out of secp256k1 range'
+      }
+    }
+
+    const privateKeyHex = privBuf.toString('hex')
+    const pubCompressed = Buffer.from(secp256k1.getPublicKey(privBuf, true)).toString('hex').toLowerCase()
     return {
-      valid: false,
-      privateKeyHex: '',
-      publicKeyCompressed: '',
-      error: 'Invalid WIF or 64-char hex private key'
+      valid: true,
+      privateKeyHex,
+      publicKeyCompressed: pubCompressed
     }
-  }
-
-  const scalar = BigInt('0x' + privBuf.toString('hex'))
-  if (scalar <= 0n || scalar >= SECP256K1_ORDER) {
-    return {
-      valid: false,
-      privateKeyHex: '',
-      publicKeyCompressed: '',
-      error: 'Private key scalar out of secp256k1 range'
-    }
-  }
-
-  const key = secp256k1.keyFromPrivate(privBuf)
-  const pubCompressed = key.getPublic(true, 'hex')
-  return {
-    valid: true,
-    privateKeyHex: privBuf.toString('hex'),
-    publicKeyCompressed: pubCompressed
+  } finally {
+    if (privBuf) privBuf.fill(0)
+    if (body) body.fill(0)
   }
 }
 
@@ -2685,6 +2846,160 @@ function serializeSingleInputTx(params: {
   ])
 }
 
+export interface TaprootSighashInput {
+  txid: string
+  vout: number
+  sequence: number
+  spentAmountSats: bigint | number
+  spentScriptPubKey: Buffer
+}
+
+export interface TaprootSighashOutput {
+  amountSats: bigint | number
+  scriptPubKey: Buffer
+}
+
+/**
+ * Computes Core BIP-341 Tapscript sighash matching SignatureHashTaproot(..., SIGVERSION_TAPSCRIPT, fStrictBip341=true)
+ * in KristaTech-KRISTA/src/script/interpreter.cpp:1390-1520.
+ */
+export function computeTaprootSighash(params: {
+  version?: number
+  lockTime: number
+  inputs: TaprootSighashInput[]
+  outputs: TaprootSighashOutput[]
+  inputIndex: number
+  hashType?: number
+  leafScript: Buffer
+  leafVersion?: number
+  codesepPos?: number
+}): Buffer {
+  const {
+    version = 1,
+    lockTime,
+    inputs,
+    outputs,
+    inputIndex,
+    hashType = 0x01,
+    leafScript,
+    leafVersion = 0xc0,
+    codesepPos = 0xffffffff
+  } = params
+
+  if (!Number.isInteger(inputIndex) || inputIndex < 0 || inputIndex >= inputs.length) {
+    throw new Error(`Taproot sighash inputIndex ${inputIndex} out of bounds`)
+  }
+
+  const nHashType = hashType & 0xff
+  const sighashType = nHashType === 0 ? 0x01 : nHashType
+  const baseType = sighashType & ~0x80
+  if ((sighashType & ~(0x03 | 0x80)) !== 0 || (baseType !== 0x01 && baseType !== 0x02 && baseType !== 0x03)) {
+    throw new Error(`Invalid BIP-341 sighash type: 0x${sighashType.toString(16)}`)
+  }
+
+  const anyoneCanPay = (sighashType & 0x80) !== 0
+  const outputType = sighashType & 0x1f
+
+  const parts: Buffer[] = [Buffer.from([0x00, sighashType])]
+
+  const verLock = Buffer.alloc(8)
+  verLock.writeInt32LE(Math.trunc(version), 0)
+  verLock.writeUInt32LE(Math.trunc(lockTime) >>> 0, 4)
+  parts.push(verLock)
+
+  if (!anyoneCanPay) {
+    const prevoutsBuf = Buffer.concat(
+      inputs.map(inp => {
+        const b = Buffer.alloc(36)
+        Buffer.from(inp.txid, 'hex').reverse().copy(b, 0)
+        b.writeUInt32LE(inp.vout >>> 0, 32)
+        return b
+      })
+    )
+    parts.push(sha256(prevoutsBuf))
+
+    const spentAmtsBuf = Buffer.concat(
+      inputs.map(inp => {
+        const b = Buffer.alloc(8)
+        b.writeBigInt64LE(BigInt(inp.spentAmountSats), 0)
+        return b
+      })
+    )
+    parts.push(sha256(spentAmtsBuf))
+
+    const spentScriptsBuf = Buffer.concat(
+      inputs.map(inp => Buffer.concat([encodeCompactSize(inp.spentScriptPubKey.length), inp.spentScriptPubKey]))
+    )
+    parts.push(sha256(spentScriptsBuf))
+
+    const seqsBuf = Buffer.concat(
+      inputs.map(inp => {
+        const b = Buffer.alloc(4)
+        b.writeUInt32LE(inp.sequence >>> 0, 0)
+        return b
+      })
+    )
+    parts.push(sha256(seqsBuf))
+  }
+
+  if (outputType !== 0x02 && outputType !== 0x03) {
+    const outputsBuf = Buffer.concat(
+      outputs.map(out => {
+        const amt = Buffer.alloc(8)
+        amt.writeBigInt64LE(BigInt(out.amountSats), 0)
+        return Buffer.concat([amt, encodeCompactSize(out.scriptPubKey.length), out.scriptPubKey])
+      })
+    )
+    parts.push(sha256(outputsBuf))
+  }
+
+  // spend_type = 0x02 (SIGVERSION_TAPSCRIPT, no annex)
+  parts.push(Buffer.from([0x02]))
+
+  if (anyoneCanPay) {
+    const inp = inputs[inputIndex]!
+    const prevBuf = Buffer.alloc(36)
+    Buffer.from(inp.txid, 'hex').reverse().copy(prevBuf, 0)
+    prevBuf.writeUInt32LE(inp.vout >>> 0, 32)
+    const amtBuf = Buffer.alloc(8)
+    amtBuf.writeBigInt64LE(BigInt(inp.spentAmountSats), 0)
+    const seqBuf = Buffer.alloc(4)
+    seqBuf.writeUInt32LE(inp.sequence >>> 0, 0)
+    parts.push(
+      prevBuf,
+      amtBuf,
+      encodeCompactSize(inp.spentScriptPubKey.length),
+      inp.spentScriptPubKey,
+      seqBuf
+    )
+  } else {
+    const nInBuf = Buffer.alloc(4)
+    nInBuf.writeUInt32LE(inputIndex >>> 0, 0)
+    parts.push(nInBuf)
+  }
+
+  if (outputType === 0x03) {
+    if (inputIndex >= outputs.length) {
+      throw new Error(`SIGHASH_SINGLE inputIndex ${inputIndex} >= outputs.length (${outputs.length})`)
+    }
+    const out = outputs[inputIndex]!
+    const amt = Buffer.alloc(8)
+    amt.writeBigInt64LE(BigInt(out.amountSats), 0)
+    parts.push(sha256(Buffer.concat([amt, encodeCompactSize(out.scriptPubKey.length), out.scriptPubKey])))
+  }
+
+  const tapleafHash = taggedHash(
+    'TapLeaf',
+    Buffer.concat([Buffer.from([leafVersion & 0xfe]), encodeCompactSize(leafScript.length), leafScript])
+  )
+  const codesepBuf = Buffer.alloc(5)
+  codesepBuf[0] = 0x00 // key_version = 0
+  codesepBuf.writeUInt32LE(codesepPos >>> 0, 1)
+  parts.push(tapleafHash, codesepBuf)
+
+  return taggedHash('TapSighash', Buffer.concat(parts))
+}
+
 export function buildAndSignUnlockTransaction(params: {
   txid: string
   vout: number
@@ -2692,6 +3007,8 @@ export function buildAndSignUnlockTransaction(params: {
   destinationAddress: string
   spendAmountKrista?: number
   spendAmount?: number
+  inputAmountSats?: number | bigint
+  prevScriptPubKeyHex?: string
   lockTime: number
   leafScriptHex: string
   stackItems: UnlockStackItem[]
@@ -2710,6 +3027,10 @@ export function buildAndSignUnlockTransaction(params: {
   unsignedRawTxHex: string
   signedRawTxHex: string
   computedTxid: string
+  sigVersion: 'SIGVERSION_TAPSCRIPT' | 'SIGVERSION_BASE'
+  inputAmountSats: string
+  outputAmountSats: string
+  prevScriptPubKeyHex: string
 } {
   const cleanTxid = isValidTxid(params.txid)
     ? params.txid
@@ -2721,28 +3042,96 @@ export function buildAndSignUnlockTransaction(params: {
       Buffer.from(DEFAULT_TAPROOT_INTERNAL_KEY, 'hex')
     ])
 
+  const DEFAULT_UNLOCK_FEE_SATS = 100_000n // 0.001 KRISTA
+  const hasExplicitSpend = params.spendAmountKrista !== undefined || params.spendAmount !== undefined
   const rawAmount = params.spendAmountKrista ?? params.spendAmount ?? 0
-  const netKrista = Math.max(0.0001, Number(rawAmount) - 0.001)
-  const outputValueSats = BigInt(Math.round(netKrista * 1e8))
+  const hasExplicitInputSats =
+    params.inputAmountSats !== undefined && params.inputAmountSats !== null && String(params.inputAmountSats).trim() !== ''
+  const explicitInputSats = hasExplicitInputSats ? BigInt(params.inputAmountSats!) : null
+  let outputValueSats: bigint
+  if (!hasExplicitSpend && explicitInputSats !== null && explicitInputSats > 0n) {
+    outputValueSats =
+      explicitInputSats > DEFAULT_UNLOCK_FEE_SATS + 10_000n ? explicitInputSats - DEFAULT_UNLOCK_FEE_SATS : 10_000n
+  } else {
+    const netKrista = Math.max(0.0001, Number(rawAmount) - 0.001)
+    outputValueSats = BigInt(Math.round(netKrista * 1e8))
+  }
+  const spentAmountSats = explicitInputSats !== null ? explicitInputSats : outputValueSats + DEFAULT_UNLOCK_FEE_SATS
+
+  const safeLockTime = Math.min(4294967295, Math.max(0, Math.trunc(Number(params.lockTime) || 0)))
   const effectiveSequence =
-    params.sequence !== undefined ? params.sequence : params.lockTime > 0 ? 4294967294 : 4294967295
+    params.sequence !== undefined ? params.sequence : safeLockTime > 0 ? 4294967294 : 4294967295
 
   const cleanLeafHex = (params.leafScriptHex || '').trim().replace(/^0x/i, '')
   const scriptCodeBuf = cleanLeafHex && isHex(cleanLeafHex) ? Buffer.from(cleanLeafHex, 'hex') : Buffer.from([OPCODES.OP_1])
 
-  // Compute legacy SIGHASH_ALL (0x01) against scriptCode (leafScript)
-  const txForSig = serializeSingleInputTx({
-    txid: cleanTxid,
-    vout: params.vout,
-    sequence: effectiveSequence,
-    scriptSigBuf: scriptCodeBuf,
-    outputValueSats,
-    outputScriptPubKey: outScriptPubKey,
-    lockTime: params.lockTime
-  })
-  const hashTypeBuf = Buffer.alloc(4)
-  hashTypeBuf.writeUInt32LE(1, 0) // SIGHASH_ALL = 1
-  const sighashBuf = hash256(Buffer.concat([txForSig, hashTypeBuf]))
+  const rawInternalHex = (params.internalPubkeyHex || '').trim().replace(/^0x/i, '').toLowerCase()
+  const rawCtrlHex = (params.controlBlockHex || '').trim().replace(/^0x/i, '').toLowerCase()
+  let effectiveInternalKey = DEFAULT_TAPROOT_INTERNAL_KEY
+  if (isHex(rawInternalHex) && rawInternalHex.length === 64) {
+    effectiveInternalKey = rawInternalHex
+  } else if (isHex(rawInternalHex) && rawInternalHex.length === 66 && (rawInternalHex.startsWith('02') || rawInternalHex.startsWith('03'))) {
+    effectiveInternalKey = rawInternalHex.slice(2)
+  } else if (isHex(rawCtrlHex) && rawCtrlHex.length >= 66) {
+    effectiveInternalKey = rawCtrlHex.slice(2, 66)
+  }
+
+  const isTaprootSpend = Boolean(params.appendTaprootScriptPath)
+  const cleanPrevSpkHex = (params.prevScriptPubKeyHex || '').trim().replace(/^0x/i, '').toLowerCase()
+  let prevScriptPubKeyBuf: Buffer
+  if (cleanPrevSpkHex && isHex(cleanPrevSpkHex)) {
+    prevScriptPubKeyBuf = Buffer.from(cleanPrevSpkHex, 'hex')
+  } else if (isTaprootSpend) {
+    const tapInfo = compileScriptToTaproot(scriptCodeBuf, effectiveInternalKey, params.network || 'testnet')
+    prevScriptPubKeyBuf = Buffer.from(tapInfo.scriptPubKey, 'hex')
+  } else {
+    prevScriptPubKeyBuf = Buffer.concat([
+      Buffer.from([OPCODES.OP_HASH160, 0x14]),
+      hash160(scriptCodeBuf),
+      Buffer.from([OPCODES.OP_EQUAL])
+    ])
+  }
+
+  let sighashBuf: Buffer
+  if (isTaprootSpend) {
+    // BIP-341 Tapscript sighash (Core UPGRADE_HARDENING_V3/V4 SCRIPT_VERIFY_TAPROOT_BIP341)
+    sighashBuf = computeTaprootSighash({
+      version: 1,
+      lockTime: safeLockTime,
+      inputs: [
+        {
+          txid: cleanTxid,
+          vout: params.vout,
+          sequence: effectiveSequence,
+          spentAmountSats,
+          spentScriptPubKey: prevScriptPubKeyBuf
+        }
+      ],
+      outputs: [
+        {
+          amountSats: outputValueSats,
+          scriptPubKey: outScriptPubKey
+        }
+      ],
+      inputIndex: 0,
+      hashType: 0x01,
+      leafScript: scriptCodeBuf
+    })
+  } else {
+    // Legacy P2SH SIGVERSION_BASE double-SHA256 SIGHASH_ALL (0x01) against scriptCode (redeemScript)
+    const txForSig = serializeSingleInputTx({
+      txid: cleanTxid,
+      vout: params.vout,
+      sequence: effectiveSequence,
+      scriptSigBuf: scriptCodeBuf,
+      outputValueSats,
+      outputScriptPubKey: outScriptPubKey,
+      lockTime: safeLockTime
+    })
+    const hashTypeBuf = Buffer.alloc(4)
+    hashTypeBuf.writeUInt32LE(1, 0) // SIGHASH_ALL = 1
+    sighashBuf = hash256(Buffer.concat([txForSig, hashTypeBuf]))
+  }
   const sighashHex = sighashBuf.toString('hex')
 
   let signatureHex: string | null = null
@@ -2754,24 +3143,28 @@ export function buildAndSignUnlockTransaction(params: {
   if (rawKeyInput) {
     const decodedKey = decodeWifOrPrivKey(rawKeyInput)
     if (decodedKey.valid) {
-      const ecKey = secp256k1.keyFromPrivate(decodedKey.privateKeyHex, 'hex')
-      const sigObj = ecKey.sign(sighashBuf, { canonical: true })
-      const derBytes: number[] = sigObj.toDER()
-      const sigWithHashType = Buffer.concat([Buffer.from(derBytes), Buffer.from([0x01])])
-      signatureHex = sigWithHashType.toString('hex')
-      signerPubkey = decodedKey.publicKeyCompressed
+      const privBytes = Buffer.from(decodedKey.privateKeyHex, 'hex')
+      try {
+        const sigObj = secp256k1.sign(sighashBuf, privBytes, { lowS: true })
+        const derBytes = sigObj.toDERRawBytes()
+        const sigWithHashType = Buffer.concat([Buffer.from(derBytes), Buffer.from([0x01])])
+        signatureHex = sigWithHashType.toString('hex')
+        signerPubkey = decodedKey.publicKeyCompressed
 
-      // Inject computed signature into stackItems
-      const sigIdx = effectiveItems.findIndex(i => i.type === 'signature')
-      if (sigIdx !== -1) {
-        effectiveItems[sigIdx]!.value = signatureHex
-      } else {
-        effectiveItems.unshift({ type: 'signature', value: signatureHex })
-      }
-      // If P2PKH / Miner Lock needs a pubkey item and one exists, update it with signer's pubkey
-      const pkIdx = effectiveItems.findIndex(i => i.type === 'pubkey')
-      if (pkIdx !== -1 && signerPubkey) {
-        effectiveItems[pkIdx]!.value = signerPubkey
+        // Inject computed signature into stackItems
+        const sigIdx = effectiveItems.findIndex(i => i.type === 'signature')
+        if (sigIdx !== -1) {
+          effectiveItems[sigIdx]!.value = signatureHex
+        } else {
+          effectiveItems.unshift({ type: 'signature', value: signatureHex })
+        }
+        // If P2PKH / Miner Lock needs a pubkey item and one exists, update it with signer's pubkey
+        const pkIdx = effectiveItems.findIndex(i => i.type === 'pubkey')
+        if (pkIdx !== -1 && signerPubkey) {
+          effectiveItems[pkIdx]!.value = signerPubkey
+        }
+      } finally {
+        privBytes.fill(0)
       }
     } else {
       signingError = decodedKey.error || 'Geçersiz WIF / Özel Anahtar formatı'
@@ -2782,7 +3175,7 @@ export function buildAndSignUnlockTransaction(params: {
     appendTaprootScriptPath: params.appendTaprootScriptPath,
     leafScriptHex: cleanLeafHex,
     controlBlockHex: params.controlBlockHex,
-    internalPubkeyHex: params.internalPubkeyHex,
+    internalPubkeyHex: effectiveInternalKey,
     network: params.network
   })
 
@@ -2793,7 +3186,7 @@ export function buildAndSignUnlockTransaction(params: {
     scriptSigBuf: Buffer.alloc(0),
     outputValueSats,
     outputScriptPubKey: outScriptPubKey,
-    lockTime: params.lockTime
+    lockTime: safeLockTime
   })
 
   const signedRawTxBuf = serializeSingleInputTx({
@@ -2803,7 +3196,7 @@ export function buildAndSignUnlockTransaction(params: {
     scriptSigBuf: Buffer.from(unlockData.scriptSigHex, 'hex'),
     outputValueSats,
     outputScriptPubKey: outScriptPubKey,
-    lockTime: params.lockTime
+    lockTime: safeLockTime
   })
 
   const computedTxid = hash256(signedRawTxBuf).reverse().toString('hex')
@@ -2816,6 +3209,10 @@ export function buildAndSignUnlockTransaction(params: {
     signingError,
     unsignedRawTxHex: unsignedRawTxBuf.toString('hex'),
     signedRawTxHex: signedRawTxBuf.toString('hex'),
-    computedTxid
+    computedTxid,
+    sigVersion: isTaprootSpend ? 'SIGVERSION_TAPSCRIPT' : 'SIGVERSION_BASE',
+    inputAmountSats: spentAmountSats.toString(),
+    outputAmountSats: outputValueSats.toString(),
+    prevScriptPubKeyHex: prevScriptPubKeyBuf.toString('hex')
   }
 }

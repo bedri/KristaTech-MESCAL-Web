@@ -11,8 +11,8 @@
     "test": "node --import ./tests/setup-loader.mjs --test tests/*.test.ts"
   },
   "dependencies": {
+    "@noble/curves": "^1.9.7",
     "@nuxt/ui": "^4.10.0",
-    "elliptic": "^6.6.1",
     "nuxt": "^4.4.8",
     "vue": "^3.5.39",
     "vue-router": "^5.1.0"

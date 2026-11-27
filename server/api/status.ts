@@ -18,7 +18,7 @@ export default defineEventHandler(async event => {
       version: '1.0.0',
       engineMode: telemetry.online ? 'hybrid-rpc-live' : 'built-in-l1-compiler',
       templateCount: MESCAL_TEMPLATES.length,
-      supportedBasicRoles: 15,
+      supportedBasicRoles: 16,
       maxRecursionDepth: 32,
       trackedContractsCount: contracts.length,
       totalLockedKrista: contracts

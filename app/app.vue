@@ -1555,8 +1555,8 @@
                 <p class="text-[11px] text-[var(--text-muted)]">
                   {{
                     locale === 'tr'
-                      ? 'Özel anahtar girildiğinde harcama işleminin gerçek SignatureHash (SIGHASH_ALL) özeti hesaplanır, DER imzası üretilir ve imzalı ham işlem (Signed Raw TX) doğrudan hazır hale getirilir.'
-                      : 'When a private key is provided, the real transaction SignatureHash (SIGHASH_ALL) is computed, DER-signed, and assembled into a complete Signed Raw TX.'
+                      ? 'Özel anahtar girildiğinde harcama işleminin gerçek SignatureHash (Taproot script-path için BIP-341 TapSighash [tutar + prevScriptPubKey + tapleaf_hash], Legacy P2SH için SIGHASH_ALL) özeti hesaplanır, düşük-S DER imzası üretilir ve imzalı ham işlem (Signed Raw TX) doğrudan hazır hale getirilir.'
+                      : 'When a private key is provided, the real transaction SignatureHash (BIP-341 TapSighash committing to spent amount, prevScriptPubKey & tapleaf_hash for Taproot script-path, or Legacy SIGHASH_ALL for P2SH) is computed, low-S DER-signed, and assembled into a complete Signed Raw TX.'
                   }}
                 </p>
               </div>
@@ -1567,7 +1567,7 @@
               <summary class="text-xs font-bold cursor-pointer select-none flex items-center justify-between text-[var(--text-muted)] hover:text-[var(--text-main)]">
                 <span class="flex items-center gap-2">
                   <UIcon name="i-lucide-sliders-horizontal" class="w-4 h-4 text-[#7695CD]" />
-                  <span>{{ locale === 'tr' ? 'Gelişmiş İşlem & Imza Detayları (TXID, Vout, Stack)' : 'Advanced Transaction & Witness Stack Details' }}</span>
+                  <span>{{ locale === 'tr' ? 'Gelişmiş İşlem & Imza Detayları (TXID, Vout, UTXO, Stack)' : 'Advanced Transaction & Witness Stack Details' }}</span>
                 </span>
                 <UIcon name="i-lucide-chevron-down" class="w-4 h-4 transition-transform group-open:rotate-180" />
               </summary>
@@ -1602,6 +1602,33 @@
                       min="0"
                       max="4294967295"
                       class="mescal-input w-full rounded-xl px-3 py-1.5 text-xs font-mono tabular-nums"
+                    />
+                  </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div class="space-y-1">
+                    <label for="unlock-input-sats" class="text-xs font-bold">
+                      {{ locale === 'tr' ? 'UTXO Girdi (Satoshi)' : 'Input Amount (Sats)' }}
+                    </label>
+                    <input
+                      id="unlock-input-sats"
+                      v-model.number="unlockForm.inputAmountSats"
+                      type="number"
+                      min="0"
+                      class="mescal-input w-full rounded-xl px-3 py-1.5 text-xs font-mono tabular-nums"
+                    />
+                  </div>
+                  <div class="sm:col-span-2 space-y-1">
+                    <label for="unlock-prev-spk" class="text-xs font-bold">
+                      {{ locale === 'tr' ? 'Önceki scriptPubKey Hex (BIP-341 P2TR 5120...)' : 'Prev scriptPubKey Hex (BIP-341 P2TR 5120...)' }}
+                    </label>
+                    <input
+                      id="unlock-prev-spk"
+                      v-model="unlockForm.prevScriptPubKeyHex"
+                      type="text"
+                      placeholder="5120... (leafScript varsa otomatik türetilir)"
+                      class="mescal-input w-full rounded-xl px-3 py-1.5 text-xs font-mono"
                     />
                   </div>
                 </div>
@@ -1718,7 +1745,11 @@
                       v-if="unlockResult.signatureHex"
                       class="px-2 py-0.5 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-semibold"
                     >
-                      ✓ ECDSA SIGHASH_ALL İmzalandı
+                      {{
+                        unlockResult.sigVersion === 'SIGVERSION_TAPSCRIPT'
+                          ? '✓ ECDSA BIP-341 Tapscript İmzalandı'
+                          : '✓ ECDSA SIGHASH_ALL İmzalandı'
+                      }}
                     </span>
                   </div>
                 </div>
@@ -1760,7 +1791,9 @@
 
                 <div v-if="unlockResult.sighashHex" class="space-y-1">
                   <div class="flex items-center justify-between text-xs">
-                    <span class="font-semibold">SignatureHash (SIGHASH_ALL)</span>
+                    <span class="font-semibold">
+                      SignatureHash ({{ unlockResult.sigVersion === 'SIGVERSION_TAPSCRIPT' ? 'BIP-341 TapSighash' : 'SIGHASH_ALL' }})
+                    </span>
                     <button
                       type="button"
                       @click="copyText(unlockResult.sighashHex, 'SignatureHash')"
@@ -1971,52 +2004,52 @@
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
               <div class="krista-elevated p-3 space-y-1">
                 <div class="font-bold text-[#F5897C]">
-                  {{ locale === 'tr' ? 'KTDIP3 (wallet.dat mnmeta) & Dual-Track (7+1+3)' : 'KTDIP3 (wallet.dat mnmeta) & Dual-Track (7+1+3)' }}
+                  {{ locale === 'tr' ? 'KTDIP3 (wallet.dat mnmeta) & Dual-Track (7+1+3 -> 8+2+3+2)' : 'KTDIP3 (wallet.dat mnmeta) & Dual-Track (7+1+3 -> 8+2+3+2)' }}
                 </div>
                 <p class="text-[11px] text-[var(--text-muted)] leading-relaxed">
                   {{
                     locale === 'tr'
-                      ? 'UPGRADE_DIP3=1 (Mainnet/Testnet/Regtest); masternode.conf wallet.dat (mnmeta: protx wallet_list/set_alias/remove_meta) içine taşındı + tip-driven sıcak düğüm keşfi. Dual-Track (7 MN + 1 Coin-Lock + 2 Fonlu + 1 Open PoW), Adil VRF 4.200:250:10 (≥%75 MN).'
-                      : 'UPGRADE_DIP3=1 (Mainnet/Testnet/Regtest); masternode.conf retired into wallet.dat mnmeta (protx wallet_list/set_alias/remove_meta) + tip-driven hot node discovery. Dual-Track (7 MN + 1 Coin-Lock + 2 Funded + 1 Open PoW), Fair VRF 4,200:250:10 (≥75% MN).'
+                      ? 'UPGRADE_DIP3=1 (Mainnet/Testnet/Regtest); masternode.conf wallet.dat (mnmeta: protx wallet_list/set_alias/remove_meta) içine taşındı + tip-driven sıcak düğüm keşfi. Dual-Track (7+1+2+1 başlangıç -> Balanced Model D 15 koltuk: 8 MN + 2 Coin-Lock + 3 Fonlu + 2 Open PoW), Adil VRF 4.200:250:10 (Model D MN VRF tabanı %55).'
+                      : 'UPGRADE_DIP3=1 (Mainnet/Testnet/Regtest); masternode.conf retired into wallet.dat mnmeta (protx wallet_list/set_alias/remove_meta) + tip-driven hot node discovery. Dual-Track (7+1+2+1 bootstrap -> Balanced Model D 15 seats: 8 MN + 2 Coin-Lock + 3 Funded + 2 Open PoW), Fair VRF 4,200:250:10 (Model D MN VRF floor 55%).'
                   }}
                 </p>
               </div>
 
               <div class="krista-elevated p-3 space-y-1">
                 <div class="font-bold text-[#7695CD]">
-                  {{ locale === 'tr' ? 'Ekonomi & Eşit Model D (v1.5.9.0)' : 'Tokenomics & Equal Model D (v1.5.9.0)' }}
+                  {{ locale === 'tr' ? 'Ekonomi & Balanced Model D (v1.5.9+)' : 'Tokenomics & Balanced Model D (v1.5.9+)' }}
                 </div>
                 <p class="text-[11px] text-[var(--text-muted)] leading-relaxed">
                   {{
                     locale === 'tr'
-                      ? '210M tavan, 0 premine, 17 KRISTA (-%2,15/90g), %93 net + %7 Dev Fund. Model D: %35 Pasif MN / %40 Eşit Komite (%40/11) / %15 Üretici (%12 Staker [PoM 1.25x α=0.25, PoL 3x TX_CLTV_TIMELOCK, PoB 6x] + %3 Koord.) / %10 İmzacı LLMQ.'
-                      : '210M cap, 0 premine, 17 KRISTA (-2.15%/90d), 93% net + 7% Dev Fund. Model D: 35% Passive MN / 40% Equal Committee (40%/11) / 15% Producer (12% Staker [PoM 1.25x alpha=0.25, PoL 3x TX_CLTV_TIMELOCK, PoB 6x] + 3% Coord) / 10% Signer-Only LLMQ.'
+                      ? '210M tavan, 0 premine, 17 KRISTA (-%2,15/90g), %93 net + %7 Dev Fund. Balanced Model D: %5 Pasif MN / %10 İmzacı LLMQ (4/5–11/15, floor(2N/3)+1) / %60 Eşit Komite (%60/15 = %4,00/koltuk; 8+2+3+2) / %25 Üretici (%22 Staker [PoM 1.25x α=0.25, PoL 3x TX_CLTV_TIMELOCK, PoB 6x] + %3 Koord.).'
+                      : '210M cap, 0 premine, 17 KRISTA (-2.15%/90d), 93% net + 7% Dev Fund. Balanced Model D: 5% Passive MN / 10% Signer LLMQ (4/5–11/15, floor(2N/3)+1) / 60% Equal Committee (60%/15 = 4.00%/seat; 8+2+3+2) / 25% Producer (22% Staker [PoM 1.25x alpha=0.25, PoL 3x TX_CLTV_TIMELOCK, PoB 6x] + 3% Coord).'
                   }}
                 </p>
               </div>
 
               <div class="krista-elevated p-3 space-y-1">
                 <div class="font-bold text-emerald-400">
-                  {{ locale === 'tr' ? 'Madenci Kayıt Kuralları & BIP-65 CLTV Cüzdan' : 'Miner Rules & BIP-65 CLTV Wallet Spending' }}
+                  {{ locale === 'tr' ? 'Hardening v4 Madenci Kayıtları & BIP-65 CLTV' : 'Hardening v4 Miner Rules & BIP-65 CLTV' }}
                 </div>
                 <p class="text-[11px] text-[var(--text-muted)] leading-relaxed">
                   {{
                     locale === 'tr'
-                      ? '33B sıkıştırılmış PubKey (= PubKeyHash), <500M blok CLTV (+2880..+5760, 100-blok UTXO). PoW: 240-anahtar 15-bit HashX11KVS, 4B LE Nonce, 32B Challenge. Cüzdan TX_ADAM_COINLOCK/POWLOCK/TX_CLTV_TIMELOCK için otomatik BIP-65 nLockTime/nSequence üretir.'
-                      : '33B compressed PubKey (= PubKeyHash), <500M block CLTV (+2880..+5760, 100-conf UTXO). PoW: 240-key 15-bit HashX11KVS, 4B LE Nonce, 32B Challenge. Wallet auto-sets BIP-65 CLTV nLockTime/nSequence on TX_ADAM_COINLOCK/POWLOCK/TX_CLTV_TIMELOCK.'
+                      ? '33B sıkıştırılmış PubKey (02/03 = PubKeyHash), <500M blok CLTV (+2880..+5760, 100-blok UTXO). V4 opsiyonel lider BLS öneki (<48B blsPubKey> <96B blsPoP> OP_2DROP). PoW: 240-anahtar 15-bit HashX11KVS, çift-hex nonce (1..520B), 32B Challenge (64 hex). Cüzdan TX_ADAM_* için otomatik BIP-65 nLockTime üretir.'
+                      : '33B compressed PubKey (02/03 = PubKeyHash), <500M block CLTV (+2880..+5760, 100-conf UTXO). V4 optional leading BLS prefix (<48B blsPubKey> <96B blsPoP> OP_2DROP). PoW: 240-key 15-bit HashX11KVS, even-hex nonce (1..520B), 32B Challenge (64 hex). Wallet auto-sets BIP-65 CLTV on TX_ADAM_* spends.'
                   }}
                 </p>
               </div>
 
               <div class="krista-elevated p-3 space-y-1">
                 <div class="font-bold text-[#F5897C]">
-                  {{ locale === 'tr' ? 'SEC-10 & Faz 2/3 Konsensüs Güvenliği' : 'SEC-10 & Phase 2/3 Hardening' }}
+                  {{ locale === 'tr' ? 'Hardening v3 / v4 & SEC-10 Güvenliği' : 'Hardening v3 / v4 & SEC-10 Security' }}
                 </div>
                 <p class="text-[11px] text-[var(--text-muted)] leading-relaxed">
                   {{
                     locale === 'tr'
-                      ? 'OP_MLOAD..OP_UPDATE_STATUS kapalı (SCRIPT_ERR_DISABLED_OPCODE); 0xb4/0xb5 yalnızca OP_NOP5/OP_NOP6. secp256k1 eğri doğrulaması, 4B CScriptNum, zorunlu if-condition expressions[] ve CoinStake BIP-68 CSV etkin.'
-                      : 'OP_MLOAD..OP_UPDATE_STATUS disabled (SCRIPT_ERR_DISABLED_OPCODE); 0xb4/0xb5 are OP_NOP5/OP_NOP6. secp256k1 curve-point checks, 4B CScriptNum bounds, non-empty if-condition expressions, and BIP-68 CSV on CoinStake enforced.'
+                      ? 'Hardening v3/v4 (Height 1): LLMQ 2/3 BFT (4/5–11/15), BIP-341 Tapscript ECDSA TapSighash, strict low-S DER, secp256k1 eğri kontrolü, 4B CScriptNum, 520B hash160 sınırı, stack-input koşul desteği, OP_NOTIF/çift OP_ELSE reddi. Qt cüzdanda MORE ▾ -> Smart Contracts menüsünden erişilir.'
+                      : 'Hardening v3/v4 (Height 1): LLMQ 2/3 BFT (4/5–11/15), BIP-341 Tapscript ECDSA TapSighash, strict low-S DER, secp256k1 curve checks, 4B CScriptNum, 520B hash160 limit, stack-input expression support, OP_NOTIF/duplicate OP_ELSE rejection. Qt access: MORE ▾ -> Smart Contracts.'
                   }}
                 </p>
               </div>
@@ -2511,12 +2544,13 @@ const opcodeDocs = [
   { role: 'check-signature-verification', params: 'verify: false/true, inputs[Pubkey] / pubkey (33/65B secp256k1)', cscript: '<pubkey> OP_CHECKSIG (verify:false) | OP_CHECKSIGVERIFY' },
   { role: 'equalverify-checksig', params: 'inputs[PubkeyHash] / pubkey-hash (20B)', cscript: 'OP_DUP OP_HASH160 <hash> OP_EQUALVERIFY OP_CHECKSIG' },
   { role: 'multi-signature', params: 'inputs[m, Signatures[], n] (1<=m<=n<=20) — Legacy P2SH (BIP-342 Tapscript’te kapalı)', cscript: '<m> <pk1>...<pkn> <n> OP_CHECKMULTISIG' },
-  { role: 'hash160', params: 'mode: htlc-equal | hash-equalverify | cpp-push-hash160, inputs[Hash160]', cscript: 'OP_HASH160 <hash> OP_EQUAL  |  OP_HASH160 <hash> OP_EQUALVERIFY  |  <val> OP_HASH160' },
-  { role: 'if-condition', params: 'expressions[] (zorunlu), true[], false[] (en az biri dolu)', cscript: '[expr OP_BOOLAND] OP_IF <true> [OP_ELSE <false>] OP_ENDIF' },
-  { role: 'coin-lock-miner', params: '33B compressed PK, Lock-Until (<500M blk), 20B PKH', cscript: '<MinerPK(33B)> OP_DROP <LockBlk> OP_CLTV OP_DROP OP_DUP OP_HASH160 <PKH> OP_EQUALVERIFY OP_CHECKSIG' },
-  { role: 'pow-miner', params: '4B LE Nonce (8hex), 32B Challenge (64hex), 33B PK, <500M blk, 20B PKH', cscript: '<Nonce(4B)> <Challenge(32B)> <MinerPK(33B)> 3xOP_DROP <LockBlk> OP_CLTV OP_DROP P2PKH' },
+  { role: 'hash160', params: 'mode: htlc-equal | hash-equalverify | cpp-push-hash160 (<=520B), inputs[Hash160]', cscript: 'OP_HASH160 <hash> OP_EQUAL  |  OP_HASH160 <hash> OP_EQUALVERIFY  |  <val(<=520B)> OP_HASH160' },
+  { role: 'if-condition', params: 'expressions[] (zorunlu; stack-input veya karşılaştırma), true[], false[] (OP_NOTIF ve çift OP_ELSE yasak)', cscript: '[expr OP_BOOLAND] OP_IF <true> [OP_ELSE <false>] OP_ENDIF' },
+  { role: 'stack-input', params: 'yalnızca if-condition.expressions[] içinde; 0 bayt üretir (witness/scriptSig TRUE/FALSE tüketir)', cscript: '(0 B — yığından OP_IF koşul öğesi tüketir)' },
+  { role: 'coin-lock-miner', params: '33B compressed PK (02/03), <500M blk, 20B PKH + opsiyonel V4 BLS (bls-pubkey 48B, bls-pop 96B)', cscript: '[<BLS_PK(48B)> <BLS_PoP(96B)> OP_2DROP] <MinerPK(33B)> OP_DROP <LockBlk> OP_CLTV OP_DROP P2PKH' },
+  { role: 'pow-miner', params: 'even-hex Nonce (1..520B), 32B Challenge (64 hex), 33B PK, <500M blk, 20B PKH + opsiyonel V4 BLS', cscript: '[<48B> <96B> OP_2DROP] <Nonce> <Challenge(32B)> <PK(33B)> 3xOP_DROP <LockBlk> OP_CLTV OP_DROP P2PKH' },
   { role: 'number / add / sub', params: 'inputs[value] / value (4B CScriptNum: -2147483647..2147483647)', cscript: '<value> / OP_ADD / OP_SUB / OP_NUMEQUAL / OP_GREATERTHAN' },
-  { role: 'Tapscript (BIP-342)', params: '<= 520B leaf, 50+scriptSig weight, no OP_CHECKMULTISIG', cscript: 'OP_CHECKSIGADD (0xba) | OP_CODESEPARATOR (0xab)' }
+  { role: 'Tapscript (BIP-342 / BIP-341)', params: '<= 520B leaf, 50+scriptSig weight, SIGVERSION_TAPSCRIPT TapSighash, no OP_CHECKMULTISIG', cscript: 'OP_CHECKSIGADD (0xba) | OP_CODESEPARATOR (0xab)' }
 ]
 
 function detectPersonaLabel(val: any): string {
@@ -3005,6 +3039,8 @@ const unlockForm = ref({
   txid: '8f3e4c91a72d0b6e5c4a19f2e3b8d7c6a5f4e3d2c1b0a9f8e7d6c5b4a3f2e1d0',
   vout: 0,
   spendAmount: 25000,
+  inputAmountSats: 2500000000 as number | undefined,
+  prevScriptPubKeyHex: '',
   destinationAddress: 'tk1p2zffkaxp5py4fdutfdsrt6t6tcrc5ks09rkfd428hlhf4n5q8tqq6dl08y',
   lockTime: 0,
   scriptHex: '',
@@ -3041,10 +3077,13 @@ function onSelectUnlockContract() {
   if (!c) return
   unlockForm.value.txid = c.txid || '8f3e4c91a72d0b6e5c4a19f2e3b8d7c6a5f4e3d2c1b0a9f8e7d6c5b4a3f2e1d0'
   unlockForm.value.vout = c.vout ?? 0
-  unlockForm.value.spendAmount = c.amountKrista || 100
+  const amountKrista = c.amountKrista || 100
+  unlockForm.value.spendAmount = amountKrista
+  unlockForm.value.inputAmountSats = Math.round(amountKrista * 1e8)
   unlockForm.value.scriptHex = c.scriptHex
   unlockForm.value.controlBlockHex = c.taproot?.controlBlock || ''
   unlockForm.value.appendTaprootScriptPath = c.taproot?.spendable !== false
+  unlockForm.value.prevScriptPubKeyHex = c.taproot?.spendable !== false ? (c.taproot?.scriptPubKey || '') : ''
   selectedUnlockBranchIdx.value = 0
   const firstBranch = c.summary?.branches?.[0]
   if (firstBranch) {
@@ -3095,9 +3134,14 @@ function simulateCompiledBranch(branchIdx = 0) {
   activeTab.value = 'unlock'
   selectedUnlockBranchIdx.value = branchIdx
   if (compileResult.value?.valid) {
+    const taproot = compileResult.value.taproot
     unlockForm.value.scriptHex = compileResult.value.scriptHex
-    unlockForm.value.controlBlockHex = compileResult.value.taproot?.controlBlock || ''
-    unlockForm.value.appendTaprootScriptPath = compileResult.value.taproot?.spendable !== false
+    unlockForm.value.controlBlockHex = taproot?.controlBlock || ''
+    unlockForm.value.appendTaprootScriptPath = taproot?.spendable !== false
+    unlockForm.value.prevScriptPubKeyHex = taproot?.spendable !== false ? (taproot?.scriptPubKey || '') : ''
+    if (!unlockForm.value.inputAmountSats && unlockForm.value.spendAmount) {
+      unlockForm.value.inputAmountSats = Math.round(unlockForm.value.spendAmount * 1e8)
+    }
     const br = compileResult.value.summary?.branches?.[branchIdx]
     if (br) {
       populateStackFromBranch(br, branchIdx)
@@ -3113,11 +3157,14 @@ function openUnlockWizardWithBranch(inspected: any, branchIdx: number) {
   unlockForm.value.txid =
     inspected.txid || '8f3e4c91a72d0b6e5c4a19f2e3b8d7c6a5f4e3d2c1b0a9f8e7d6c5b4a3f2e1d0'
   unlockForm.value.vout = inspected.vout ?? 0
-  unlockForm.value.spendAmount = inspected.amountKrista || 100
+  const amountKrista = inspected.amountKrista || 100
+  unlockForm.value.spendAmount = amountKrista
+  unlockForm.value.inputAmountSats = Math.round(amountKrista * 1e8)
   unlockForm.value.scriptHex = inspected.decompiled?.scriptHex || ''
   unlockForm.value.controlBlockHex = inspected.decompiled?.taproot?.controlBlock || ''
   const targetTaproot = inspected.taproot || inspected.decompiled?.taproot
   unlockForm.value.appendTaprootScriptPath = targetTaproot?.spendable !== false
+  unlockForm.value.prevScriptPubKeyHex = targetTaproot?.spendable !== false ? (targetTaproot?.scriptPubKey || '') : ''
   const br = inspected.decompiled?.summary?.branches?.[branchIdx]
   if (br) {
     populateStackFromBranch(br, branchIdx)

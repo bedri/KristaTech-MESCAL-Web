@@ -28,6 +28,13 @@ function isRpcBroadcastAllowed(): boolean {
   )
 }
 
+function satsStrToKristaNumber(satsStr: string): number {
+  const sats = BigInt(satsStr || '0')
+  const whole = sats / 100_000_000n
+  const frac = sats % 100_000_000n
+  return Number(`${whole}.${frac.toString().padStart(8, '0')}`)
+}
+
 export default defineEventHandler(async event => {
   if (event.method === 'GET') {
     const query = getQuery(event)
@@ -131,12 +138,32 @@ export default defineEventHandler(async event => {
     const rawSpendAmount = Number(body?.spendAmount || 0)
     const spendAmount = Number.isFinite(rawSpendAmount) && rawSpendAmount >= 0 ? rawSpendAmount : 0
 
+    let inputAmountSats: bigint | undefined
+    if (
+      body?.inputAmountSats !== undefined &&
+      body?.inputAmountSats !== null &&
+      String(body.inputAmountSats).trim() !== ''
+    ) {
+      const rawSatsStr = String(body.inputAmountSats).trim()
+      if (!/^\d+$/.test(rawSatsStr)) {
+        throw createError({
+          statusCode: 400,
+          statusMessage: 'Geçersiz inputAmountSats değeri (negatif olmayan tam satoshi olmalıdır)'
+        })
+      }
+      inputAmountSats = BigInt(rawSatsStr)
+    }
+
     const rawLockTime = Number(body?.lockTime || 0)
     const lockTime =
       Number.isInteger(rawLockTime) && rawLockTime >= 0 && rawLockTime <= 4294967295 ? rawLockTime : 0
 
     const rawScriptHex = String(body?.scriptHex || '').trim().replace(/^0x/i, '')
     const cleanScriptHex = rawScriptHex && isHex(rawScriptHex) ? rawScriptHex : ''
+
+    const rawPrevScriptPubKeyHex = String(body?.prevScriptPubKeyHex || '').trim().replace(/^0x/i, '')
+    const cleanPrevScriptPubKeyHex =
+      rawPrevScriptPubKeyHex && isHex(rawPrevScriptPubKeyHex) ? rawPrevScriptPubKeyHex : ''
 
     const rawControlBlockHex = String(body?.controlBlockHex || '').trim().replace(/^0x/i, '')
     const cleanControlBlockHex = rawControlBlockHex && isHex(rawControlBlockHex) ? rawControlBlockHex : ''
@@ -156,6 +183,8 @@ export default defineEventHandler(async event => {
       vout,
       destinationAddress,
       spendAmount,
+      inputAmountSats,
+      prevScriptPubKeyHex: cleanPrevScriptPubKeyHex || undefined,
       lockTime,
       leafScriptHex: cleanScriptHex,
       controlBlockHex: cleanControlBlockHex,
@@ -169,19 +198,26 @@ export default defineEventHandler(async event => {
     const unlockData = signedResult.unlockData
     const netFlag = network === 'testnet' ? '-testnet ' : network === 'regtest' ? '-regtest ' : ''
     const sequence = lockTime > 0 ? 4294967294 : 4294967295 // 0xfffffffe enables nLockTime
+    const prevTxAmountKrista = satsStrToKristaNumber(signedResult.inputAmountSats)
+    const outputAmountKrista = satsStrToKristaNumber(signedResult.outputAmountSats)
+    const effectivePrevScriptPubKey =
+      cleanPrevScriptPubKeyHex || (cleanScriptHex ? signedResult.prevScriptPubKeyHex : '')
 
     const defaultPlaceholderAddr = network === 'mainnet' ? 'kt1p...' : network === 'regtest' ? 'ktrt1p...' : 'tk1p...'
     const inputsJson = JSON.stringify([{ txid, vout, sequence }])
     const outputsJson = JSON.stringify({
-      [destinationAddress || defaultPlaceholderAddr]: Number(Math.max(0.0001, spendAmount - 0.001).toFixed(8))
+      [destinationAddress || defaultPlaceholderAddr]: outputAmountKrista
     })
-    const prevTxsJson = JSON.stringify([
-      {
-        txid,
-        vout,
-        scriptPubKey: cleanScriptHex
-      }
-    ])
+    const prevTxEntry = effectivePrevScriptPubKey
+      ? {
+          txid,
+          vout,
+          scriptPubKey: effectivePrevScriptPubKey,
+          ...(!appendTaprootScriptPath && cleanScriptHex ? { redeemScript: cleanScriptHex } : {}),
+          amount: prevTxAmountKrista
+        }
+      : null
+    const prevTxsJson = JSON.stringify(prevTxEntry ? [prevTxEntry] : [])
 
     let rpcRawTxHex: string | null = signedResult.signedRawTxHex || null
     let rpcBroadcastTxid: string | null = null
@@ -210,15 +246,15 @@ export default defineEventHandler(async event => {
           'createrawtransaction',
           [
             [{ txid, vout, sequence }],
-            { [destinationAddress]: Number(Math.max(0.0001, spendAmount - 0.001).toFixed(8)) },
+            { [destinationAddress]: outputAmountKrista },
             lockTime
           ],
           network
         )
         if (createRes.ok && createRes.result) {
           rpcRawTxHex = createRes.result
-          const signParams: any[] = cleanScriptHex
-            ? [rpcRawTxHex, [{ txid, vout, scriptPubKey: cleanScriptHex }]]
+          const signParams: any[] = prevTxEntry
+            ? [rpcRawTxHex, [prevTxEntry]]
             : [rpcRawTxHex]
           const signRes = await callRpcSafe<{ hex: string; complete: boolean }>(
             'signrawtransaction',
@@ -254,6 +290,10 @@ export default defineEventHandler(async event => {
       lockTime,
       sequence,
       appendTaprootScriptPath,
+      sigVersion: signedResult.sigVersion,
+      inputAmountSats: signedResult.inputAmountSats,
+      outputAmountSats: signedResult.outputAmountSats,
+      prevScriptPubKeyHex: effectivePrevScriptPubKey,
       sighashHex: signedResult.sighashHex,
       signatureHex: signedResult.signatureHex,
       signerPubkey: signedResult.signerPubkey,
