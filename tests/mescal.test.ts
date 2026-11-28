@@ -1163,7 +1163,7 @@ describe('12. KristaTech Core v1.5.9.0+ Faz 2/3 Hardening, BIP-342 Tapscript & K
     }
   })
 
-  it('exposes KTDIP3 (UPGRADE_DIP3=1 on mainnet/testnet/regtest), Fairness, Model D & Stake Min Depth v2 upgrade gates', () => {
+  it('exposes KTDIP3 (UPGRADE_DIP3=1 on mainnet/testnet/regtest), unified #200 gates, and zero spork references', () => {
     for (const net of ['mainnet', 'testnet', 'regtest'] as const) {
       const gates = KRISTA_CONSENSUS_UPGRADES_DEFAULT[net]
       const byName = new Map(gates.map(g => [g.name, g]))
@@ -1171,10 +1171,18 @@ describe('12. KristaTech Core v1.5.9.0+ Faz 2/3 Hardening, BIP-342 Tapscript & K
       assert.equal(byName.get('Fairness')?.activationHeight, 1, `Expected Fairness=1 on ${net}`)
       assert.equal(byName.get('Hardening v1')?.activationHeight, 1)
       assert.equal(byName.get('Hardening v2')?.activationHeight, 1)
+      assert.equal(byName.get('ADAM Open Entry')?.activationHeight, 1, `Expected Open Entry=1 on ${net}`)
       assert.ok(byName.has('Model D'), `Expected Model D on ${net}`)
+      for (const g of gates) {
+        assert.equal(/spork/i.test(`${g.name} ${g.info}`), false, `Unexpected spork ref in ${net}/${g.name}`)
+      }
     }
-    const mainStakeV2 = KRISTA_CONSENSUS_UPGRADES_DEFAULT.mainnet.find(g => g.name === 'Stake Min Depth v2')
-    assert.equal(mainStakeV2?.activationHeight, 5001)
+    for (const net of ['mainnet', 'testnet'] as const) {
+      const byName = new Map(KRISTA_CONSENSUS_UPGRADES_DEFAULT[net].map(g => [g.name, g]))
+      for (const gateName of ['PoS', 'ADAM', 'ADAM Dual Track', 'PoMBL', 'Model D', 'ADAM v2', 'Treasury Governance', 'Stake Min Depth v2']) {
+        assert.equal(byName.get(gateName)?.activationHeight, 200, `Expected ${gateName}=200 on ${net}`)
+      }
+    }
   })
 })
 

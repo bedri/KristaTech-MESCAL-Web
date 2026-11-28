@@ -2004,13 +2004,13 @@
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
               <div class="krista-elevated p-3 space-y-1">
                 <div class="font-bold text-[#F5897C]">
-                  {{ locale === 'tr' ? 'KTDIP3 (wallet.dat mnmeta) & Dual-Track (7+1+3 -> 8+2+3+2)' : 'KTDIP3 (wallet.dat mnmeta) & Dual-Track (7+1+3 -> 8+2+3+2)' }}
+                  {{ locale === 'tr' ? 'KTDIP3 (wallet.dat mnmeta) & Dual-Track (8+2+3+2 • #200)' : 'KTDIP3 (wallet.dat mnmeta) & Dual-Track (8+2+3+2 • #200)' }}
                 </div>
                 <p class="text-[11px] text-[var(--text-muted)] leading-relaxed">
                   {{
                     locale === 'tr'
-                      ? 'UPGRADE_DIP3=1 (Mainnet/Testnet/Regtest); masternode.conf wallet.dat (mnmeta: protx wallet_list/set_alias/remove_meta) içine taşındı + tip-driven sıcak düğüm keşfi. Dual-Track (7+1+2+1 başlangıç -> Balanced Model D 15 koltuk: 8 MN + 2 Coin-Lock + 3 Fonlu + 2 Open PoW), Adil VRF 4.200:250:10 (Model D MN VRF tabanı %55).'
-                      : 'UPGRADE_DIP3=1 (Mainnet/Testnet/Regtest); masternode.conf retired into wallet.dat mnmeta (protx wallet_list/set_alias/remove_meta) + tip-driven hot node discovery. Dual-Track (7+1+2+1 bootstrap -> Balanced Model D 15 seats: 8 MN + 2 Coin-Lock + 3 Funded + 2 Open PoW), Fair VRF 4,200:250:10 (Model D MN VRF floor 55%).'
+                      ? 'UPGRADE_DIP3=1 (Mainnet/Testnet/Regtest); masternode.conf wallet.dat (mnmeta: protx wallet_list/set_alias/remove_meta) içine taşındı + tip-driven sıcak düğüm keşfi. #200 itibarıyla Dual-Track (Balanced Model D 15 koltuk: 8 MN + 2 Coin-Lock + 3 Fonlu + 2 Open PoW), Adil VRF 4.200:250:10 (Model D MN VRF tabanı %55).'
+                      : 'UPGRADE_DIP3=1 (Mainnet/Testnet/Regtest); masternode.conf retired into wallet.dat mnmeta (protx wallet_list/set_alias/remove_meta) + tip-driven hot node discovery. Unified #200 Dual-Track (Balanced Model D 15 seats: 8 MN + 2 Coin-Lock + 3 Funded + 2 Open PoW), Fair VRF 4,200:250:10 (Model D MN VRF floor 55%).'
                   }}
                 </p>
               </div>
