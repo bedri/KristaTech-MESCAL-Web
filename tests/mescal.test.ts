@@ -913,9 +913,9 @@ describe('11. KristaTech Core v1.6.0.0 (Protocol 70984) Sync & Consensus Hardeni
     assert.ok(codes.includes('MINER_UNCOMPRESSED_PUBKEY'))
   })
 
-  it('tracks KRISTA v1.6.0.0 protocol version & removes fictional 0xb4/0xb5 opcode claims from guides', () => {
-    assert.equal(KRISTA_PROTOCOL_VERSION, 70984)
-    assert.equal(KRISTA_CORE_SUBVERSION, '/KristaTech Core:1.6.0/')
+  it('tracks KRISTA v2.0.0.0 protocol version & removes fictional 0xb4/0xb5 opcode claims from guides', () => {
+    assert.equal(KRISTA_PROTOCOL_VERSION, 71000)
+    assert.equal(KRISTA_CORE_SUBVERSION, '/KristaTech Core:2.0.0/')
 
     const guideJson = JSON.stringify(SERVICE_HOWTO_GUIDES)
     assert.equal(guideJson.includes('OP_COINLOCKMINER'), false)
