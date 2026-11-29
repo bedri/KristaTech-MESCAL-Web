@@ -1434,10 +1434,10 @@ export const MESCAL_TEMPLATES: MescalTemplateItem[] = [
     nameEn: 'Miner Collateral Lock (TX_ADAM_COINLOCK)',
     badgeTr: 'TX_ADAM_COINLOCK • 250 KRISTA',
     badgeEn: 'TX_ADAM_COINLOCK • 250 KRISTA',
-    descTr: 'KristaTech v1.5.9.0 Dual-Track konsensüsü için standart TX_ADAM_COINLOCK (250 KRISTA, 100-blok olgunluk, +2880..+5760 blok kilidi, 33-bayt sıkıştırılmış anahtar) kontratını üretir.',
-    descEn: 'Generates KristaTech v1.5.9.0 Dual-Track TX_ADAM_COINLOCK miner collateral script (250 KRISTA, 100-conf depth, +2880..+5760 block height lock, 33-byte compressed key).',
-    problemTr: 'Dual-Track ADAM konsensüsünde Coin-Lock koltuğuna (1 koltuk, 4.200:250:10 Adil VRF ≥%75 MN tabanlı) 250 KRISTA teminat ve 33-bayt madenci anahtarı kaydetmek.',
-    problemEn: 'Registering on-chain 250 KRISTA collateral and a 33-byte compressed key for the Dual-Track Coin-Lock seat (1 seat under 4,200:250:10 Fair VRF with ≥75% MN floor).',
+    descTr: 'KristaTech v1.6.0.0 Dual-Track konsensüsü için standart TX_ADAM_COINLOCK (250 KRISTA, 100-blok olgunluk, +2880..+5760 blok kilidi, 33-bayt sıkıştırılmış anahtar) kontratını üretir.',
+    descEn: 'Generates KristaTech v1.6.0.0 Dual-Track TX_ADAM_COINLOCK miner collateral script (250 KRISTA, 100-conf depth, +2880..+5760 block height lock, 33-byte compressed key).',
+    problemTr: 'Dual-Track Balanced Model D (#200) konsensüsünde Coin-Lock koltuğuna (2 izole koltuk, 4.200:250:10 Adil VRF ≥%55 MN tabanlı) 250 KRISTA teminat ve 33-bayt madenci anahtarı kaydetmek.',
+    problemEn: 'Registering on-chain 250 KRISTA collateral and a 33-byte compressed key for the Dual-Track Balanced Model D (#200) Coin-Lock tier (2 isolated seats under 4,200:250:10 Fair VRF with ≥55% MN floor).',
     solutionTr: 'MESCAL coin-lock-miner rolü <MinerPubKey(33B)> OP_DROP <LockBlockHeight> OP_CHECKLOCKTIMEVERIFY OP_DROP OP_DUP OP_HASH160 <PubKeyHash> OP_EQUALVERIFY OP_CHECKSIG dizisini derler.',
     solutionEn: 'Emits <MinerPubKey(33B)> OP_DROP <LockBlockHeight> OP_CHECKLOCKTIMEVERIFY OP_DROP OP_DUP OP_HASH160 <PubKeyHash> OP_EQUALVERIFY OP_CHECKSIG.',
     unlockGuideTr: 'Kilitli blok yüksekliğine (+2900) ulaşıldığında <Miner_Sig> <Miner_PubKey> ile harcanır.',
@@ -1459,8 +1459,8 @@ export const MESCAL_TEMPLATES: MescalTemplateItem[] = [
         labelEn: 'Collateral Unlock Block Height (< 500M)',
         type: 'locktime',
         defaultValue: 2900,
-        helpTr: 'KRISTA v1.5.9.0 kuralı: nextHeight + 2880 ile +5760 blok arasında olmalıdır (varsayılan +2900).',
-        helpEn: 'KRISTA v1.5.9.0 rule: block height within nextHeight + 2880 .. +5760 (default +2900).'
+        helpTr: 'KRISTA v1.6.0.0 kuralı: nextHeight + 2880 ile +5760 blok arasında olmalıdır (varsayılan +2900).',
+        helpEn: 'KRISTA v1.6.0.0 rule: block height within nextHeight + 2880 .. +5760 (default +2900).'
       },
       {
         key: 'pubkeyHash',
@@ -1501,10 +1501,10 @@ export const MESCAL_TEMPLATES: MescalTemplateItem[] = [
     nameEn: 'Proof-of-Work Miner Registration Lock (TX_ADAM_POWLOCK)',
     badgeTr: 'TX_ADAM_POWLOCK • HashX11KVS',
     badgeEn: 'TX_ADAM_POWLOCK • HashX11KVS',
-    descTr: 'KristaTech v1.5.9.0 Open PoW koltukları için standart TX_ADAM_POWLOCK betiğini (4-bayt Nonce, 32-bayt Challenge Hash, 33-bayt PubKey, Blok CLTV) üretir. 2 Fonlu PoW-Lock (10 KRISTA) ve Blok 2.500+ kalıcı 1 Open-Entry PoW (0 KRISTA) koltuğuyla uyumludur.',
-    descEn: 'Generates KristaTech v1.5.9.0 TX_ADAM_POWLOCK registration script (4-byte Nonce, 32-byte Challenge hash, 33-byte PubKey, block-height CLTV) for 2 Funded PoW-Lock (10 KRISTA) and 1 permanent Block 2,500+ Open-Entry PoW (0 KRISTA) seats.',
-    problemTr: 'Dual-Track Open PoW Track (2 Fonlu 10 KRISTA + Blok 2.500+ kalıcı 1 adet 0 KRISTA Açık koltuk; 4.200:250:10 Adil VRF) için 240-anahtar 15-bit HashX11KVS Nonce ve 32-bayt Challenge kanıtıyla zincir kaydı açmak.',
-    problemEn: 'Registering in the Dual-Track Open PoW Track (2 Funded 10 KRISTA + 1 permanent Block 2,500+ 0 KRISTA Open-Entry seat; 4,200:250:10 Fair VRF) with 240-key 15-bit HashX11KVS Nonce and 32-byte Challenge hash.',
+    descTr: 'KristaTech v1.6.0.0 Balanced Model D (#200) Open PoW koltukları için standart TX_ADAM_POWLOCK betiğini (4-bayt Nonce, 32-bayt Challenge Hash, 33-bayt PubKey, Blok CLTV) üretir. 3 Fonlu PoW-Lock (10 KRISTA) ve 2 kalıcı Open-Entry PoW (0 KRISTA) koltuğuyla uyumludur.',
+    descEn: 'Generates KristaTech v1.6.0.0 Balanced Model D (#200) TX_ADAM_POWLOCK registration script (4-byte Nonce, 32-byte Challenge hash, 33-byte PubKey, block-height CLTV) for 3 Funded PoW-Lock (10 KRISTA) and 2 permanent Open-Entry PoW (0 KRISTA) seats.',
+    problemTr: 'Balanced Model D (#200) Dual-Track Open PoW Track (3 Fonlu 10 KRISTA + 2 kalıcı 0 KRISTA Açık koltuk; 4.200:250:10 Adil VRF ≥%55 MN tabanlı) için 240-anahtar 15-bit HashX11KVS Nonce ve 32-bayt Challenge kanıtıyla zincir kaydı açmak.',
+    problemEn: 'Registering in the Balanced Model D (#200) Dual-Track Open PoW Track (3 Funded 10 KRISTA + 2 permanent 0 KRISTA Open-Entry seats; 4,200:250:10 Fair VRF ≥55% MN floor) with 240-key 15-bit HashX11KVS Nonce and 32-byte Challenge hash.',
     solutionTr: 'MESCAL pow-miner rolü <Nonce(4B)> <Challenge(32B)> <MinerPubKey(33B)> 3xOP_DROP <LockBlockHeight> OP_CHECKLOCKTIMEVERIFY OP_DROP OP_DUP OP_HASH160 <PubKeyHash> OP_EQUALVERIFY OP_CHECKSIG üretir.',
     solutionEn: 'Compiles <Nonce(4B)> <Challenge(32B)> <MinerPubKey(33B)> 3xOP_DROP <LockBlockHeight> OP_CHECKLOCKTIMEVERIFY OP_DROP OP_DUP OP_HASH160 <PubKeyHash> OP_EQUALVERIFY OP_CHECKSIG.',
     unlockGuideTr: 'Kilit bloğu geçildiğinde (Funded +2900 / Zero-Coin 240 Mainnet, 50 Testnet) <Miner_Sig> <Miner_PubKey> ile harcanır.',
@@ -1517,8 +1517,8 @@ export const MESCAL_TEMPLATES: MescalTemplateItem[] = [
         labelEn: 'PoW Nonce (4-Byte Uint32 LE Hex)',
         type: 'text',
         defaultValue: '00000000',
-        helpTr: 'KristaTech Core v1.5.9.0 tam 4 bayt (8 hex karakter) little-endian uint32 Nonce bekler.',
-        helpEn: 'KristaTech Core v1.5.9.0 requires an exact 4-byte (8 hex chars) uint32 LE Nonce.'
+        helpTr: 'KristaTech Core v1.6.0.0 tam 4 bayt (8 hex karakter) little-endian uint32 Nonce bekler.',
+        helpEn: 'KristaTech Core v1.6.0.0 requires an exact 4-byte (8 hex chars) uint32 LE Nonce.'
       },
       {
         key: 'challenge',

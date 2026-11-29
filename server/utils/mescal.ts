@@ -1221,8 +1221,8 @@ export function analyzeMescalJson(contractObj: Record<string, any>): {
       warnings.push({
         severity: 'critical',
         code: 'MINER_UNCOMPRESSED_PUBKEY',
-        messageTr: `${pathLabel} dalındaki ${txLabel} kaydında sıkıştırılmamış (65-bayt) açık anahtar kullanılmış. KristaTech Core v1.5.9.0 yalnızca 33-bayt sıkıştırılmış açık anahtar (02/03...) kabul eder.`,
-        messageEn: `Branch ${pathLabel} uses an uncompressed (65-byte) public key in ${txLabel}. KristaTech Core v1.5.9.0 strictly requires a 33-byte compressed public key (02/03...).`
+        messageTr: `${pathLabel} dalındaki ${txLabel} kaydında sıkıştırılmamış (65-bayt) açık anahtar kullanılmış. KristaTech Core v1.6.0.0 yalnızca 33-bayt sıkıştırılmış açık anahtar (02/03...) kabul eder.`,
+        messageEn: `Branch ${pathLabel} uses an uncompressed (65-byte) public key in ${txLabel}. KristaTech Core v1.6.0.0 strictly requires a 33-byte compressed public key (02/03...).`
       })
     }
     if (isValidCompressedPubkeyHex(pk) && isHex(pkh) && pkh.length === 40) {
@@ -1240,8 +1240,8 @@ export function analyzeMescalJson(contractObj: Record<string, any>): {
       warnings.push({
         severity: 'warning',
         code: 'MINER_LOCKTIME_NOT_BLOCK_HEIGHT',
-        messageTr: `${pathLabel} dalındaki ${txLabel} için UNIX zaman damgası (${t}) girilmiş. KristaTech v1.5.9.0 madenci kilitlerinde yalnızca < 500.000.000 blok yüksekliği (örn. +2900 blok) kabul edilir.`,
-        messageEn: `Branch ${pathLabel} uses a UNIX timestamp (${t}) in ${txLabel}. KristaTech v1.5.9.0 requires a block-height locktime < 500,000,000 (e.g. nextHeight + 2900).`
+        messageTr: `${pathLabel} dalındaki ${txLabel} için UNIX zaman damgası (${t}) girilmiş. KristaTech v1.6.0.0 madenci kilitlerinde yalnızca < 500.000.000 blok yüksekliği (örn. +2900 blok) kabul edilir.`,
+        messageEn: `Branch ${pathLabel} uses a UNIX timestamp (${t}) in ${txLabel}. KristaTech v1.6.0.0 requires a block-height locktime < 500,000,000 (e.g. nextHeight + 2900).`
       })
     }
     if (roleName === 'pow-miner') {
@@ -1455,9 +1455,9 @@ export function analyzeMescalJson(contractObj: Record<string, any>): {
       severity: 'warning',
       code: 'TAPSCRIPT_MULTISIG_P2SH_REQUIRED',
       messageTr:
-        'OP_CHECKMULTISIG (çoklu imza) KristaTech Core v1.5.9.0 BIP-342 Tapscript kuralları gereği Taproot içinde devre dışıdır. Fonlama ve harcama için Legacy P2SH adresini kullanın.',
+        'OP_CHECKMULTISIG (çoklu imza) KristaTech Core v1.6.0.0 BIP-342 Tapscript kuralları gereği Taproot içinde devre dışıdır. Fonlama ve harcama için Legacy P2SH adresini kullanın.',
       messageEn:
-        'OP_CHECKMULTISIG is disabled inside Tapscript (BIP-342) on KristaTech Core v1.5.9.0. Fund and spend this contract using its Legacy P2SH address instead of Taproot (P2TR).'
+        'OP_CHECKMULTISIG is disabled inside Tapscript (BIP-342) on KristaTech Core v1.6.0.0. Fund and spend this contract using its Legacy P2SH address instead of Taproot (P2TR).'
     })
   }
 
@@ -2008,7 +2008,7 @@ function decompileRange(
       continue
     }
 
-    // 2a-b. Standalone Hash-Lock (v1.5.9.0): OP_HASH160 <20 bytes> OP_EQUALVERIFY
+    // 2a-b. Standalone Hash-Lock (v1.6.0.0): OP_HASH160 <20 bytes> OP_EQUALVERIFY
     if (
       i + 2 < endIdx &&
       chunks[i]!.opcode === OPCODES.OP_HASH160 &&

@@ -1638,13 +1638,13 @@ const templateNameTranslations: Record<string, Partial<Record<LocaleCode, { name
     ko: { name: '파라메트릭 항공편 지연 보험', badge: '자동 보험금 지급', desc: '항공 오라클이 지연 증명을 공개하면 승객이 즉시 보상금을 수령합니다.' }
   },
   'coin-lock-miner': {
-    es: { name: 'Bloqueo de Garantía de Minero (TX_ADAM_COINLOCK)', badge: 'TX_ADAM_COINLOCK • 250 KRISTA', desc: 'Registra 250 KRISTA en el asiento Coin-Lock (Dual-Track v1.5.9.0) con clave comprimida de 33B y CLTV por altura de bloque (+2880..+5760).' },
-    fr: { name: 'Verrou de Collatéral Mineur (TX_ADAM_COINLOCK)', badge: 'TX_ADAM_COINLOCK • 250 KRISTA', desc: 'Enregistre 250 KRISTA sur le siège Coin-Lock (Dual-Track v1.5.9.0) avec clé compressée 33o et CLTV par hauteur de bloc (+2880..+5760).' },
-    de: { name: 'Miner-Kautionssperre (TX_ADAM_COINLOCK)', badge: 'TX_ADAM_COINLOCK • 250 KRISTA', desc: 'Registriert 250 KRISTA im Coin-Lock-Platz (Dual-Track v1.5.9.0) mit 33-Byte komprimiertem Schlüssel und Blockhöhen-CLTV (+2880..+5760).' },
-    ru: { name: 'Залоговая блокировка майнера (TX_ADAM_COINLOCK)', badge: 'TX_ADAM_COINLOCK • 250 KRISTA', desc: 'Регистрирует залог 250 KRISTA в слоте Coin-Lock (Dual-Track v1.5.9.0) со сжатым ключом 33 Б и CLTV по высоте блока (+2880..+5760).' },
-    zh: { name: '矿工质押锁定合约 (TX_ADAM_COINLOCK)', badge: 'TX_ADAM_COINLOCK • 250 KRISTA', desc: '在 KristaTech v1.5.9.0 Dual-Track 共识下使用 33 字节压缩公钥与区块高度 CLTV (+2880..+5760) 注册 250 KRISTA 质押席位。' },
-    ja: { name: 'マイナー担保ロック (TX_ADAM_COINLOCK)', badge: 'TX_ADAM_COINLOCK • 250 KRISTA', desc: 'KristaTech v1.5.9.0 Dual-Track の Coin-Lock 枠向けに 33B 圧縮公開鍵とブロック高 CLTV (+2880..+5760) で 250 KRISTA を登録します。' },
-    ko: { name: '채굴자 담보 잠금 (TX_ADAM_COINLOCK)', badge: 'TX_ADAM_COINLOCK • 250 KRISTA', desc: 'KristaTech v1.5.9.0 Dual-Track Coin-Lock 슬롯을 위해 33바이트 압축 키와 블록 높이 CLTV (+2880..+5760)로 250 KRISTA를 잠급니다.' }
+    es: { name: 'Bloqueo de Garantía de Minero (TX_ADAM_COINLOCK)', badge: 'TX_ADAM_COINLOCK • 250 KRISTA', desc: 'Registra 250 KRISTA en el asiento Coin-Lock (Dual-Track v1.6.0.0) con clave comprimida de 33B y CLTV por altura de bloque (+2880..+5760).' },
+    fr: { name: 'Verrou de Collatéral Mineur (TX_ADAM_COINLOCK)', badge: 'TX_ADAM_COINLOCK • 250 KRISTA', desc: 'Enregistre 250 KRISTA sur le siège Coin-Lock (Dual-Track v1.6.0.0) avec clé compressée 33o et CLTV par hauteur de bloc (+2880..+5760).' },
+    de: { name: 'Miner-Kautionssperre (TX_ADAM_COINLOCK)', badge: 'TX_ADAM_COINLOCK • 250 KRISTA', desc: 'Registriert 250 KRISTA im Coin-Lock-Platz (Dual-Track v1.6.0.0) mit 33-Byte komprimiertem Schlüssel und Blockhöhen-CLTV (+2880..+5760).' },
+    ru: { name: 'Залоговая блокировка майнера (TX_ADAM_COINLOCK)', badge: 'TX_ADAM_COINLOCK • 250 KRISTA', desc: 'Регистрирует залог 250 KRISTA в слоте Coin-Lock (Dual-Track v1.6.0.0) со сжатым ключом 33 Б и CLTV по высоте блока (+2880..+5760).' },
+    zh: { name: '矿工质押锁定合约 (TX_ADAM_COINLOCK)', badge: 'TX_ADAM_COINLOCK • 250 KRISTA', desc: '在 KristaTech v1.6.0.0 Dual-Track 共识下使用 33 字节压缩公钥与区块高度 CLTV (+2880..+5760) 注册 250 KRISTA 质押席位。' },
+    ja: { name: 'マイナー担保ロック (TX_ADAM_COINLOCK)', badge: 'TX_ADAM_COINLOCK • 250 KRISTA', desc: 'KristaTech v1.6.0.0 Dual-Track の Coin-Lock 枠向けに 33B 圧縮公開鍵とブロック高 CLTV (+2880..+5760) で 250 KRISTA を登録します。' },
+    ko: { name: '채굴자 담보 잠금 (TX_ADAM_COINLOCK)', badge: 'TX_ADAM_COINLOCK • 250 KRISTA', desc: 'KristaTech v1.6.0.0 Dual-Track Coin-Lock 슬롯을 위해 33바이트 압축 키와 블록 높이 CLTV (+2880..+5760)로 250 KRISTA를 잠급니다.' }
   },
   'pow-lock-miner': {
     es: { name: 'Bloqueo de Registro PoW (TX_ADAM_POWLOCK)', badge: 'TX_ADAM_POWLOCK • HashX11KVS', desc: 'Compila script CScript PoW con Nonce 4B LE, Challenge de bloque 32B y CLTV por altura (10 KRISTA Funded / 0 KRISTA Zero-Coin).' },

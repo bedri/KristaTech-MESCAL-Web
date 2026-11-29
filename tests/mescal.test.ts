@@ -685,7 +685,7 @@ describe('10. C++ Core (kristatechd / kristatech-qt) ↔ Web Studio 5-Point Inte
     assert.equal(condAction.true[0].role, 'check-signature-verification')
     assert.equal(condAction.true[0].verify, true)
 
-    // Re-compiling legacy cpp-push-hash160 inside if-condition is rejected under Core v1.5.9.0 inConditionExpr rules
+    // Re-compiling legacy cpp-push-hash160 inside if-condition is rejected under Core v1.6.0.0 inConditionExpr rules
     const legacyRecompile = compileMescal(decompiled.contract, 'testnet')
     assert.equal(legacyRecompile.valid, false)
 
@@ -837,7 +837,7 @@ describe('10. C++ Core (kristatechd / kristatech-qt) ↔ Web Studio 5-Point Inte
   })
 })
 
-describe('11. KristaTech Core v1.5.9.0 (Protocol 70983) Sync & Consensus Hardening', () => {
+describe('11. KristaTech Core v1.6.0.0 (Protocol 70984) Sync & Consensus Hardening', () => {
   it('recognizes SEC-10 disabled legacy opcodes in ASM and rejects them during decompilation', () => {
     // 0xc9 = OP_PUBLISH, 0xca = OP_RUN, 0xc4 = OP_MLOAD
     assert.equal(scriptToAsm('51c9'), 'OP_1 OP_PUBLISH')
@@ -881,7 +881,7 @@ describe('11. KristaTech Core v1.5.9.0 (Protocol 70983) Sync & Consensus Hardeni
     assert.equal(tplCompiled.warnings[0]?.code, 'AUDIT_PASSED')
   })
 
-  it('audits v1.5.9.0 miner registration consensus rules (compressed pubkey, pubkey-hash match, block-height locktime, 4B nonce, 32B challenge)', () => {
+  it('audits v1.6.0.0 miner registration consensus rules (compressed pubkey, pubkey-hash match, block-height locktime, 4B nonce, 32B challenge)', () => {
     const badMiner = analyzeMescalJson({
       type: 'contract',
       actions: [
@@ -913,9 +913,9 @@ describe('11. KristaTech Core v1.5.9.0 (Protocol 70983) Sync & Consensus Hardeni
     assert.ok(codes.includes('MINER_UNCOMPRESSED_PUBKEY'))
   })
 
-  it('tracks KRISTA v1.5.9.0 protocol version & removes fictional 0xb4/0xb5 opcode claims from guides', () => {
-    assert.equal(KRISTA_PROTOCOL_VERSION, 70983)
-    assert.equal(KRISTA_CORE_SUBVERSION, '/KristaTech Core:1.5.9/')
+  it('tracks KRISTA v1.6.0.0 protocol version & removes fictional 0xb4/0xb5 opcode claims from guides', () => {
+    assert.equal(KRISTA_PROTOCOL_VERSION, 70984)
+    assert.equal(KRISTA_CORE_SUBVERSION, '/KristaTech Core:1.6.0/')
 
     const guideJson = JSON.stringify(SERVICE_HOWTO_GUIDES)
     assert.equal(guideJson.includes('OP_COINLOCKMINER'), false)
@@ -962,7 +962,7 @@ describe('11. KristaTech Core v1.5.9.0 (Protocol 70983) Sync & Consensus Hardeni
     assert.equal(decIf.contract.actions[1].expressions[0].role, 'check-signature-verification')
   })
 
-  it('enforces inConditionExpr & strict 32-bit integer lock-time bounds matching Core v1.5.9.0 C++', () => {
+  it('enforces inConditionExpr & strict 32-bit integer lock-time bounds matching Core v1.6.0.0 C++', () => {
     // Disallow non-boolean roles or verify:true inside if-condition expressions
     const invalidExprs: any[] = [
       { type: 'basic', role: 'hash160', mode: 'hash-equalverify', hash: DEMO_KEYS.secretHash160 },
@@ -997,7 +997,7 @@ describe('11. KristaTech Core v1.5.9.0 (Protocol 70983) Sync & Consensus Hardeni
   })
 })
 
-describe('12. KristaTech Core v1.5.9.0+ Faz 2/3 Hardening, BIP-342 Tapscript & KTDIP3 Sync', () => {
+describe('12. KristaTech Core v1.6.0.0+ Faz 2/3 Hardening, BIP-342 Tapscript & KTDIP3 Sync', () => {
   it('recognizes BIP-342 OP_CODESEPARATOR (0xab), OP_CHECKSIGADD (0xba), and 520-byte leaf constant', () => {
     assert.equal(OPCODES.OP_CODESEPARATOR, 0xab)
     assert.equal(OPCODES.OP_CHECKSIGADD, 0xba)

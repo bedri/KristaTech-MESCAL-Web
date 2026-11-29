@@ -1986,18 +1986,18 @@
             </div>
           </div>
 
-          <!-- KristaTech Core v1.5.9.0 (Protocol 70983) Consensus & Hardening Reference -->
+          <!-- KristaTech Core v1.6.0.0 (Protocol 70984) Consensus & Hardening Reference -->
           <div class="krista-card p-5 space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-card)] pb-2.5">
               <h2 class="text-sm font-extrabold">
                 {{
                   locale === 'tr'
-                    ? 'KristaTech Core v1.5.9.0 (Protokol 70983) L-1 Konsensüs & Ekonomi Referansı'
-                    : 'KristaTech Core v1.5.9.0 (Protocol 70983) L-1 Consensus & Tokenomics Reference'
+                    ? 'KristaTech Core v1.6.0.0 (Protokol 70984) L-1 Konsensüs & Ekonomi Referansı'
+                    : 'KristaTech Core v1.6.0.0 (Protocol 70984) L-1 Consensus & Tokenomics Reference'
                 }}
               </h2>
               <span class="px-2 py-0.5 rounded-lg text-[10px] font-mono font-bold bg-[#7695CD]/15 text-[#7695CD]">
-                Proto 70983 • BIP-350
+                Proto 70984 • BIP-350
               </span>
             </div>
 
@@ -2017,7 +2017,7 @@
 
               <div class="krista-elevated p-3 space-y-1">
                 <div class="font-bold text-[#7695CD]">
-                  {{ locale === 'tr' ? 'Ekonomi & Balanced Model D (v1.5.9+)' : 'Tokenomics & Balanced Model D (v1.5.9+)' }}
+                  {{ locale === 'tr' ? 'Ekonomi & Balanced Model D (v1.6.0+)' : 'Tokenomics & Balanced Model D (v1.6.0+)' }}
                 </div>
                 <p class="text-[11px] text-[var(--text-muted)] leading-relaxed">
                   {{

@@ -11,8 +11,8 @@ export interface RpcConnectionConfig {
   isConfigured: boolean
 }
 
-export const KRISTA_CORE_SUBVERSION = '/KristaTech Core:1.5.9/'
-export const KRISTA_PROTOCOL_VERSION = 70983
+export const KRISTA_CORE_SUBVERSION = '/KristaTech Core:1.6.0/'
+export const KRISTA_PROTOCOL_VERSION = 70984
 
 export interface NetworkUpgradeGate {
   name: string
