@@ -3,23 +3,29 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { secp256k1 } from '@noble/curves/secp256k1'
+import { secp256k1, schnorr } from '@noble/curves/secp256k1'
 import {
   sha256,
   hash256,
   hash160,
   taggedHash,
   base58CheckEncode,
+  encodeBech32Address,
   encodeBech32mAddress,
   decodeBech32mAddress,
+  addressToScriptPubKey,
   isHex,
   isSafeObjectKey,
   isValidPubkeyHex,
+  isValidXOnlyPubkeyHex,
   isValidTxid,
   isValidKristaAddress,
   escapeShellSingleQuote,
   MAX_MESCAL_INPUT_LENGTH,
   MAX_SCRIPT_ELEMENT_SIZE,
+  MAX_STANDARD_BARE_MESCAL_SIZE,
+  MAX_STANDARD_BARE_MESCAL_SIGOPS,
+  MAX_MESCAL_COMPILE_STEPS,
   DEFAULT_TAPROOT_INTERNAL_KEY,
   OPCODES,
   pushInt64,
@@ -27,6 +33,7 @@ import {
   deserializeScriptNum,
   parseScriptChunks,
   scriptToAsm,
+  computeAccurateSigOpCount,
   computeP2shAddress,
   compileScriptToTaproot,
   computeTaprootSighash,
@@ -913,9 +920,9 @@ describe('11. KristaTech Core v1.6.0.0 (Protocol 70984) Sync & Consensus Hardeni
     assert.ok(codes.includes('MINER_UNCOMPRESSED_PUBKEY'))
   })
 
-  it('tracks KRISTA v2.0.0.0 protocol version & removes fictional 0xb4/0xb5 opcode claims from guides', () => {
-    assert.equal(KRISTA_PROTOCOL_VERSION, 71000)
-    assert.equal(KRISTA_CORE_SUBVERSION, '/KristaTech Core:2.0.0/')
+  it('tracks KRISTA v2.3.0.0 protocol version & removes fictional 0xb4/0xb5 opcode claims from guides', () => {
+    assert.equal(KRISTA_PROTOCOL_VERSION, 71008)
+    assert.equal(KRISTA_CORE_SUBVERSION, '/KristaTech Core:2.3.0/')
 
     const guideJson = JSON.stringify(SERVICE_HOWTO_GUIDES)
     assert.equal(guideJson.includes('OP_COINLOCKMINER'), false)
@@ -1097,7 +1104,7 @@ describe('12. KristaTech Core v1.6.0.0+ Faz 2/3 Hardening, BIP-342 Tapscript & K
     )
   })
 
-  it('enforces BIP-342 Tapscript spendability & P2SH fallback for OP_CHECKMULTISIG and >520B scripts', () => {
+  it('enforces BIP-342 Tapscript OP_CHECKSIGADD spendability for multisig & P2SH fallback for legacy/oversized scripts', () => {
     const htlcJson = applyTemplateParams('htlc-atomic-swap', {})
     const htlcRes = compileMescal(htlcJson, 'testnet')
     assert.equal(htlcRes.valid, true, htlcRes.error)
@@ -1110,13 +1117,24 @@ describe('12. KristaTech Core v1.6.0.0+ Faz 2/3 Hardening, BIP-342 Tapscript & K
     assert.equal(dmsRes.taproot.spendable, true)
     assert.equal(dmsRes.recommendedAddressType, 'taproot')
 
+    // v2.3.0.0: multi-signature automatically compiles to Tapscript OP_CHECKSIGADD for P2TR while keeping legacy OP_CHECKMULTISIG in scriptHex
     const boardJson = applyTemplateParams('board-multisig', {})
     const boardRes = compileMescal(boardJson, 'testnet')
     assert.equal(boardRes.valid, true, boardRes.error)
-    assert.equal(boardRes.taproot.spendable, false)
-    assert.equal(boardRes.recommendedAddressType, 'p2sh')
-    assert.match(boardRes.taproot.unsupportedReason || '', /OP_CHECKMULTISIG/)
-    assert.ok(boardRes.warnings.some(w => w.code === 'TAPSCRIPT_MULTISIG_P2SH_REQUIRED'))
+    assert.equal(boardRes.taproot.spendable, true)
+    assert.equal(boardRes.recommendedAddressType, 'taproot')
+    assert.ok(boardRes.taprootAsm.includes('OP_CHECKSIGADD'))
+    assert.ok(boardRes.asm.includes('OP_CHECKMULTISIG'))
+    assert.ok(boardRes.taproot.leafScript.includes('ba'))
+    assert.ok(boardRes.scriptHex.endsWith('55ae'))
+
+    // Explicit "target": "legacy" stays restricted to Legacy P2SH
+    const boardLegacyRes = compileMescal({ ...boardJson, target: 'legacy' }, 'testnet')
+    assert.equal(boardLegacyRes.valid, true, boardLegacyRes.error)
+    assert.equal(boardLegacyRes.taproot.spendable, false)
+    assert.equal(boardLegacyRes.recommendedAddressType, 'p2sh')
+    assert.match(boardLegacyRes.taproot.unsupportedReason || '', /legacy/i)
+    assert.ok(boardLegacyRes.warnings.some(w => w.code === 'TAPSCRIPT_LEGACY_TARGET_P2SH_REQUIRED'))
 
     // 16 x check-signature-verification = 16 * 35 = 560 bytes > 520-byte BIP-342 leaf limit
     const oversized = compileMescal({
@@ -1163,26 +1181,24 @@ describe('12. KristaTech Core v1.6.0.0+ Faz 2/3 Hardening, BIP-342 Tapscript & K
     }
   })
 
-  it('exposes KTDIP3 (UPGRADE_DIP3=1 on mainnet/testnet/regtest), unified #200 gates, and zero spork references', () => {
+  it('exposes consolidated v2.3.0.0 3-gate upgrade schedule (ModelD, ADAM Quorum Enforcement, Treasury Governance) with zero spork references', () => {
     for (const net of ['mainnet', 'testnet', 'regtest'] as const) {
       const gates = KRISTA_CONSENSUS_UPGRADES_DEFAULT[net]
       const byName = new Map(gates.map(g => [g.name, g]))
-      assert.equal(byName.get('DIP3')?.activationHeight, 1, `Expected DIP3=1 on ${net}`)
-      assert.equal(byName.get('Fairness')?.activationHeight, 1, `Expected Fairness=1 on ${net}`)
-      assert.equal(byName.get('Hardening v1')?.activationHeight, 1)
-      assert.equal(byName.get('Hardening v2')?.activationHeight, 1)
-      assert.equal(byName.get('ADAM Open Entry')?.activationHeight, 1, `Expected Open Entry=1 on ${net}`)
-      assert.ok(byName.has('Model D'), `Expected Model D on ${net}`)
+      assert.equal(gates.length, 3, `Expected consolidated 3 gates on ${net}`)
+      assert.equal(byName.get('ModelD')?.activationHeight, 200, `Expected ModelD=200 on ${net}`)
+      assert.ok(byName.has('ADAM Quorum Enforcement'), `Expected ADAM Quorum Enforcement on ${net}`)
+      assert.ok(byName.has('Treasury Governance'), `Expected Treasury Governance on ${net}`)
       for (const g of gates) {
         assert.equal(/spork/i.test(`${g.name} ${g.info}`), false, `Unexpected spork ref in ${net}/${g.name}`)
       }
     }
-    for (const net of ['mainnet', 'testnet'] as const) {
-      const byName = new Map(KRISTA_CONSENSUS_UPGRADES_DEFAULT[net].map(g => [g.name, g]))
-      for (const gateName of ['PoS', 'ADAM', 'ADAM Dual Track', 'PoMBL', 'Model D', 'ADAM v2', 'Treasury Governance', 'Stake Min Depth v2']) {
-        assert.equal(byName.get(gateName)?.activationHeight, 200, `Expected ${gateName}=200 on ${net}`)
-      }
-    }
+    assert.equal(new Map(KRISTA_CONSENSUS_UPGRADES_DEFAULT.mainnet.map(g => [g.name, g])).get('ADAM Quorum Enforcement')?.activationHeight, 200)
+    assert.equal(new Map(KRISTA_CONSENSUS_UPGRADES_DEFAULT.testnet.map(g => [g.name, g])).get('ADAM Quorum Enforcement')?.activationHeight, 0)
+    assert.equal(new Map(KRISTA_CONSENSUS_UPGRADES_DEFAULT.regtest.map(g => [g.name, g])).get('ADAM Quorum Enforcement')?.activationHeight, 0)
+    assert.equal(new Map(KRISTA_CONSENSUS_UPGRADES_DEFAULT.mainnet.map(g => [g.name, g])).get('Treasury Governance')?.activationHeight, 200)
+    assert.equal(new Map(KRISTA_CONSENSUS_UPGRADES_DEFAULT.testnet.map(g => [g.name, g])).get('Treasury Governance')?.activationHeight, 200)
+    assert.equal(new Map(KRISTA_CONSENSUS_UPGRADES_DEFAULT.regtest.map(g => [g.name, g])).get('Treasury Governance')?.activationHeight, 100)
   })
 })
 
@@ -1533,11 +1549,266 @@ describe('MESCAL V4 Hardening, BIP-341 Tapscript ECDSA & @noble/curves migration
     assert.equal(dupElseRes.valid, false)
     assert.equal(dupElseRes.error, 'Duplicate OP_ELSE in MESCAL contract')
 
-    // Hardening v3 & Hardening v4 in KRISTA_CONSENSUS_UPGRADES_DEFAULT
+    // Consolidated v2.3.0.0 upgrade gates in KRISTA_CONSENSUS_UPGRADES_DEFAULT
     for (const net of ['mainnet', 'testnet', 'regtest'] as const) {
       const byName = new Map(KRISTA_CONSENSUS_UPGRADES_DEFAULT[net].map(g => [g.name, g]))
-      assert.equal(byName.get('Hardening v3')?.activationHeight, 1, `Expected Hardening v3=1 on ${net}`)
-      assert.equal(byName.get('Hardening v4')?.activationHeight, 1, `Expected Hardening v4=1 on ${net}`)
+      assert.equal(byName.get('ModelD')?.activationHeight, 200, `Expected ModelD=200 on ${net}`)
+      assert.ok(byName.has('ADAM Quorum Enforcement'), `Expected ADAM Quorum Enforcement on ${net}`)
+      assert.ok(byName.has('Treasury Governance'), `Expected Treasury Governance on ${net}`)
     }
+  })
+})
+
+describe('14. KristaTech Core v2.3.0.0 (Protocol 71008) — Tapscript OP_CHECKSIGADD, Native SegWit Witness Taproot & Bare MESCAL Policy', () => {
+  it('compiles & decompiles Tapscript multi-signature (OP_CHECKSIGADD + OP_NUMEQUAL) with x-only and compressed keys', () => {
+    const aliceX = DEMO_KEYS.alicePub.slice(2)
+    const bobX = DEMO_KEYS.bobPub.slice(2)
+    const charlieX = DEMO_KEYS.charliePub.slice(2)
+
+    assert.equal(isValidXOnlyPubkeyHex(aliceX), true)
+    assert.equal(isValidXOnlyPubkeyHex('00'.repeat(32)), false)
+    assert.equal(isValidXOnlyPubkeyHex(DEMO_KEYS.alicePub), false)
+
+    // 32-byte x-only keys must be rejected in legacy mode
+    const legacyXOnlyErr = compileMescal({
+      type: 'contract',
+      actions: [
+        { type: 'basic', role: 'multi-signature', m: 2, n: 3, pubkeys: [aliceX, bobX, charlieX] }
+      ]
+    })
+    assert.equal(legacyXOnlyErr.valid, false)
+
+    // With target: "tapscript", x-only multi-signature compiles to <pk0> OP_CHECKSIG <pk1> OP_CHECKSIGADD <pk2> OP_CHECKSIGADD 2 OP_NUMEQUAL
+    const tapXOnly = compileMescal({
+      type: 'contract',
+      target: 'tapscript',
+      actions: [
+        { type: 'basic', role: 'multi-signature', m: 2, n: 3, pubkeys: [aliceX, bobX, charlieX] }
+      ]
+    })
+    assert.equal(tapXOnly.valid, true, tapXOnly.error)
+    assert.equal(tapXOnly.target, 'tapscript')
+    assert.equal(tapXOnly.taproot.spendable, true)
+    assert.ok(tapXOnly.asm.includes('OP_CHECKSIG'))
+    assert.ok(tapXOnly.asm.includes('OP_CHECKSIGADD'))
+    assert.ok(tapXOnly.asm.includes('OP_NUMEQUAL'))
+    assert.equal(tapXOnly.asm.includes('OP_CHECKMULTISIG'), false)
+
+    const decXOnly = decompileMescal(tapXOnly.scriptHex)
+    assert.equal(decXOnly.valid, true, decXOnly.error)
+    assert.equal(decXOnly.target, 'tapscript')
+    assert.equal(decXOnly.contract?.target, 'tapscript')
+    assert.equal(decXOnly.contract?.actions[0].role, 'multi-signature')
+    assert.equal(decXOnly.contract?.actions[0].m, 2)
+    assert.equal(decXOnly.contract?.actions[0].n, 3)
+    const recompXOnly = compileMescal(decXOnly.contract!)
+    assert.equal(recompXOnly.valid, true, recompXOnly.error)
+    assert.equal(recompXOnly.scriptHex, tapXOnly.scriptHex)
+
+    // Nested OP_IF + Tapscript multisig with 33-byte compressed ECDSA pubkeys preserves target: "tapscript"
+    const nestedTap = compileMescal({
+      type: 'contract',
+      target: 'tapscript',
+      actions: [
+        {
+          type: 'condition',
+          role: 'if-condition',
+          expressions: [{ type: 'basic', role: 'stack-input' }],
+          true: [
+            {
+              type: 'basic',
+              role: 'multi-signature',
+              m: 2,
+              n: 2,
+              pubkeys: [DEMO_KEYS.alicePub, DEMO_KEYS.bobPub]
+            }
+          ],
+          false: [{ type: 'basic', role: 'check-signature-verification', verify: false, pubkey: DEMO_KEYS.charliePub }]
+        }
+      ]
+    })
+    assert.equal(nestedTap.valid, true, nestedTap.error)
+    const decNested = decompileMescal(nestedTap.scriptHex)
+    assert.equal(decNested.valid, true, decNested.error)
+    assert.equal(decNested.contract?.target, 'tapscript')
+    assert.equal(decNested.contract?.actions[0].true[0].role, 'multi-signature')
+    const recompNested = compileMescal(decNested.contract!)
+    assert.equal(recompNested.valid, true, recompNested.error)
+    assert.equal(recompNested.scriptHex, nestedTap.scriptHex)
+
+    // Explicit target: "legacy" is incompatible with targetOverride="tapscript" and invalid targets fail
+    const badTarget = compileMescal({
+      type: 'contract',
+      target: 'unknown',
+      actions: [{ type: 'basic', role: 'number', value: 1 }]
+    })
+    assert.equal(badTarget.valid, false)
+
+    const mismatchTarget = compileMescal(
+      {
+        type: 'contract',
+        target: 'legacy',
+        actions: [{ type: 'basic', role: 'number', value: 1 }]
+      },
+      'testnet',
+      DEFAULT_TAPROOT_INTERNAL_KEY,
+      'tapscript'
+    )
+    assert.equal(mismatchTarget.valid, false)
+    assert.match(mismatchTarget.error || '', /incompatible with Tapscript/i)
+  })
+
+  it('rejects 15-of-15 Tapscript multisig over 520-byte leaf limit from Taproot spendability', () => {
+    const keys15 = Array.from({ length: 15 }, (_, idx) =>
+      idx % 2 === 0 ? DEMO_KEYS.alicePub : DEMO_KEYS.bobPub
+    )
+    const res15 = compileMescal({
+      type: 'contract',
+      target: 'tapscript',
+      actions: [{ type: 'basic', role: 'multi-signature', m: 15, n: 15, pubkeys: keys15 }]
+    })
+    assert.equal(res15.valid, true, res15.error)
+    assert.ok(res15.byteSize > MAX_SCRIPT_ELEMENT_SIZE)
+    assert.equal(res15.taproot.spendable, false)
+    assert.equal(res15.recommendedAddressType, 'p2sh')
+    assert.ok(res15.warnings.some(w => w.code === 'TAPSCRIPT_MAX_ELEMENT_SIZE'))
+  })
+
+  it('serializes Native SegWit BIP-144 witness Taproot spend TXs (empty scriptSig, distinct WTXID) and supports BIP-340 Schnorr signing', () => {
+    const privHex = '0000000000000000000000000000000000000000000000000000000000000001'
+    const xOnlyAlice = DEMO_KEYS.alicePub.slice(2)
+    const tapCompiled = compileMescal(
+      {
+        type: 'contract',
+        target: 'tapscript',
+        actions: [{ type: 'basic', role: 'check-signature-verification', verify: false, pubkey: xOnlyAlice }]
+      },
+      'testnet'
+    )
+    assert.equal(tapCompiled.valid, true, tapCompiled.error)
+
+    const schnorrTx = buildAndSignUnlockTransaction({
+      txid: '8f3e4c91a72d0b6e5c4a19f2e3b8d7c6a5f4e3d2c1b0a9f8e7d6c5b4a3f2e1d0',
+      vout: 0,
+      destinationAddress: tapCompiled.taproot.address,
+      spendAmount: 50,
+      inputAmountSats: 10_000_000_000n,
+      prevScriptPubKeyHex: tapCompiled.taproot.scriptPubKey,
+      lockTime: 0,
+      leafScriptHex: tapCompiled.taproot.leafScript,
+      controlBlockHex: tapCompiled.taproot.controlBlock,
+      appendTaprootScriptPath: true,
+      privateKeyWif: privHex,
+      signatureScheme: 'schnorr',
+      stackItems: [{ type: 'signature', value: '' }],
+      network: 'testnet'
+    })
+
+    assert.equal(schnorrTx.signingError, null)
+    assert.equal(schnorrTx.isSegWitWitness, true)
+    assert.equal(schnorrTx.signerPubkey, xOnlyAlice)
+    assert.equal(schnorrTx.signatureHex?.length, 128) // 64-byte BIP-340 Schnorr SIGHASH_DEFAULT
+    assert.notEqual(schnorrTx.computedWtxid, schnorrTx.computedTxid)
+    // BIP-144 header: nVersion (01000000) + marker (00) + flag (01) + vin count (01) + 36B outpoint + empty scriptSig (00)
+    assert.ok(schnorrTx.signedRawTxHex.startsWith('01000000000101'))
+    const rawBytes = Buffer.from(schnorrTx.signedRawTxHex, 'hex')
+    assert.equal(rawBytes[4], 0x00)
+    assert.equal(rawBytes[5], 0x01)
+    assert.equal(rawBytes[43], 0x00) // empty scriptSig length byte on wire
+
+    // Verify BIP-340 Schnorr signature against sighashHex and 32-byte x-only pubkey
+    assert.equal(
+      schnorr.verify(
+        Buffer.from(schnorrTx.signatureHex!, 'hex'),
+        Buffer.from(schnorrTx.sighashHex, 'hex'),
+        Buffer.from(xOnlyAlice, 'hex')
+      ),
+      true
+    )
+
+    // Legacy P2SH keeps non-witness serialization where computedWtxid === computedTxid
+    const legacyTx = buildAndSignUnlockTransaction({
+      txid: '8f3e4c91a72d0b6e5c4a19f2e3b8d7c6a5f4e3d2c1b0a9f8e7d6c5b4a3f2e1d0',
+      vout: 0,
+      destinationAddress: tapCompiled.p2shAddress,
+      spendAmount: 50,
+      lockTime: 0,
+      leafScriptHex: tapCompiled.scriptHex,
+      appendTaprootScriptPath: false,
+      privateKeyWif: privHex,
+      stackItems: [{ type: 'signature', value: '' }],
+      network: 'testnet'
+    })
+    assert.equal(legacyTx.isSegWitWitness, false)
+    assert.equal(legacyTx.computedWtxid, legacyTx.computedTxid)
+    assert.equal(legacyTx.signedRawTxHex.startsWith('010000000001'), false)
+  })
+
+  it('supports SegWit v0 Bech32 (kt1q / tk1q) decoding in addressToScriptPubKey', () => {
+    const p2wpkhProg = Buffer.from(DEMO_KEYS.aliceHash160, 'hex')
+    const segwitV0Main = encodeBech32Address('kt', 0, p2wpkhProg)
+    const segwitV0Test = encodeBech32Address('tk', 0, p2wpkhProg)
+    assert.ok(segwitV0Main.startsWith('kt1q'))
+    assert.ok(segwitV0Test.startsWith('tk1q'))
+
+    const decoded = decodeBech32mAddress(segwitV0Main)
+    assert.ok(decoded)
+    assert.equal(decoded.witnessVersion, 0)
+    assert.deepEqual(decoded.program, p2wpkhProg)
+
+    const spk = addressToScriptPubKey(segwitV0Main)
+    assert.ok(spk)
+    assert.equal(spk.toString('hex'), `0014${DEMO_KEYS.aliceHash160}`)
+  })
+
+  it('rejects nested condition inside expressions, >2048 compile steps, and emits BARE_MESCAL_POLICY_LIMIT warnings', () => {
+    // Nested condition inside if-condition expressions must fail (matches Core mescal.cpp:443)
+    const nestedCondExpr = compileMescal({
+      type: 'contract',
+      actions: [
+        {
+          type: 'condition',
+          role: 'if-condition',
+          expressions: [
+            {
+              type: 'condition',
+              role: 'if-condition',
+              expressions: [{ type: 'basic', role: 'number', value: 1 }],
+              true: [{ type: 'basic', role: 'number', value: 1 }]
+            }
+          ],
+          true: [{ type: 'basic', role: 'number', value: 1 }]
+        }
+      ]
+    })
+    assert.equal(nestedCondExpr.valid, false)
+    assert.match(nestedCondExpr.error || '', /Nested condition/i)
+
+    // Complexity cap (>2048 compile steps)
+    const deepActions = Array.from({ length: MAX_MESCAL_COMPILE_STEPS + 1 }, () => ({
+      type: 'basic',
+      role: 'number',
+      value: 1
+    }))
+    const tooComplex = compileMescal({ type: 'contract', actions: deepActions })
+    assert.equal(tooComplex.valid, false)
+    assert.match(tooComplex.error || '', /complexity/i)
+
+    // Bare MESCAL policy: >15 accurate sigops triggers BARE_MESCAL_POLICY_LIMIT
+    assert.equal(MAX_STANDARD_BARE_MESCAL_SIZE, 1650)
+    assert.equal(MAX_STANDARD_BARE_MESCAL_SIGOPS, 15)
+    const sigHeavy = compileMescal({
+      type: 'contract',
+      actions: Array.from({ length: 16 }, () => ({
+        type: 'basic',
+        role: 'check-signature-verification',
+        verify: false,
+        pubkey: DEMO_KEYS.alicePub
+      }))
+    })
+    assert.equal(sigHeavy.valid, true, sigHeavy.error)
+    assert.equal(sigHeavy.sigOpCount, 16)
+    assert.equal(computeAccurateSigOpCount(Buffer.from(sigHeavy.scriptHex, 'hex')), 16)
+    assert.ok(sigHeavy.warnings.some(w => w.code === 'BARE_MESCAL_POLICY_LIMIT'))
   })
 })

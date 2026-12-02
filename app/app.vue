@@ -898,7 +898,7 @@
               </div>
 
               <template v-if="compileResult?.valid">
-                <!-- BIP-342 Tapscript Notice when Multisig or >520B forces Legacy P2SH -->
+                <!-- Legacy P2SH Notice when explicit target='legacy' or >520B Tapscript leaf limit -->
                 <div
                   v-if="compileResult.taproot?.spendable === false"
                   class="px-3.5 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/35 text-xs text-amber-300 flex items-start gap-2"
@@ -907,8 +907,8 @@
                   <span class="leading-relaxed">
                     {{
                       locale === 'tr'
-                        ? 'BIP-342 Tapscript kuralı gereği bu kontrat (OP_CHECKMULTISIG veya >520 bayt betik) Taproot (P2TR) ile harcanamaz. Fonlama ve harcama için aşağıdaki Legacy P2SH adresini kullanın.'
-                        : 'Under BIP-342 Tapscript rules (OP_CHECKMULTISIG disabled or >520B script), this contract is not Taproot-spendable. Fund and spend using the Legacy P2SH address below.'
+                        ? 'Kontrat açıkça "target": "legacy" belirttiği veya Tapscript yaprağı >520 bayt sınırını aştığı için Taproot (P2TR) ile harcanamaz. Fonlama ve harcama için aşağıdaki Legacy P2SH adresini kullanın (multi-signature <=520B betikleri v2.3.0.0’da OP_CHECKSIGADD ile otomatik Taproot uyumludur).'
+                        : 'Under BIP-342 Tapscript rules (explicit target:"legacy" or >520B leaf limit), this contract is not Taproot-spendable. Fund and spend using Legacy P2SH below (<=520B multi-signature scripts automatically use Taproot OP_CHECKSIGADD in v2.3.0.0).'
                     }}
                   </span>
                 </div>
@@ -1117,9 +1117,29 @@
                     <pre class="terminal-block p-2.5 rounded-xl text-[11px] overflow-x-auto whitespace-pre-wrap break-all">{{ compileResult.asm }}</pre>
                   </div>
 
+                  <div
+                    v-if="compileResult.taproot?.spendable && compileResult.taproot?.leafScript && compileResult.taproot.leafScript !== compileResult.scriptHex"
+                    class="space-y-1"
+                  >
+                    <div class="flex items-center justify-between text-[11px]">
+                      <span class="font-semibold text-emerald-400">
+                        {{ locale === 'tr' ? 'Tapscript Leaf ASM (OP_CHECKSIGADD • P2TR)' : 'Tapscript Leaf ASM (OP_CHECKSIGADD • P2TR)' }}
+                      </span>
+                      <button
+                        type="button"
+                        @click="copyText(compileResult.taprootAsm || compileResult.taproot.leafScript, 'Tapscript Leaf')"
+                        class="text-[#7695CD] hover:underline cursor-pointer"
+                      >
+                        {{ copiedLabel === 'Tapscript Leaf' ? '✓' : t('btnCopy') }}
+                      </button>
+                    </div>
+                    <pre class="terminal-block p-2.5 rounded-xl text-[11px] overflow-x-auto whitespace-pre-wrap break-all">{{ compileResult.taprootAsm }}</pre>
+                    <pre class="terminal-block p-2 rounded-xl text-[10px] overflow-x-auto break-all text-emerald-300/90">{{ compileResult.taproot.leafScript }}</pre>
+                  </div>
+
                   <div class="space-y-1">
                     <div class="flex items-center justify-between text-[11px]">
-                      <span class="font-semibold">CScript Hex (leaf_script)</span>
+                      <span class="font-semibold">CScript Hex (compilemescal)</span>
                       <button
                         type="button"
                         @click="copyText(compileResult.scriptHex, 'CScript Hex')"
@@ -1736,6 +1756,12 @@
                   </div>
                   <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
                     <span
+                      v-if="unlockResult.isSegWitWitness"
+                      class="px-2 py-0.5 rounded-lg bg-sky-500/20 text-sky-300 border border-sky-500/40 font-semibold"
+                    >
+                      ✓ Native SegWit BIP-144 Witness TX (empty scriptSig)
+                    </span>
+                    <span
                       v-if="unlockResult.unlockData?.taprootScriptPathAppended"
                       class="px-2 py-0.5 rounded-lg bg-[#7695CD]/20 text-[#7695CD] border border-[#7695CD]/40 font-semibold"
                     >
@@ -1747,7 +1773,7 @@
                     >
                       {{
                         unlockResult.sigVersion === 'SIGVERSION_TAPSCRIPT'
-                          ? '✓ ECDSA BIP-341 Tapscript İmzalandı'
+                          ? '✓ BIP-341 Tapscript İmzalandı'
                           : '✓ ECDSA SIGHASH_ALL İmzalandı'
                       }}
                     </span>
@@ -1805,20 +1831,39 @@
                   <pre class="terminal-block p-2.5 rounded-xl text-[11px] overflow-x-auto break-all">{{ unlockResult.sighashHex }}</pre>
                 </div>
 
-                <div v-if="unlockResult.signedRawTxHex" class="space-y-1">
-                  <div class="flex items-center justify-between text-xs">
-                    <span class="font-semibold text-emerald-400">
-                      {{ locale === 'tr' ? 'İmzalı Ham İşlem (Signed Raw TX Hex)' : 'Signed Raw Transaction Hex' }}
-                    </span>
-                    <button
-                      type="button"
-                      @click="copyText(unlockResult.signedRawTxHex, 'Signed Raw TX')"
-                      class="text-[#7695CD] hover:underline cursor-pointer"
-                    >
-                      {{ copiedLabel === 'Signed Raw TX' ? '✓' : t('btnCopy') }}
-                    </button>
+                <div v-if="unlockResult.signedRawTxHex" class="space-y-2">
+                  <div class="space-y-1">
+                    <div class="flex items-center justify-between text-xs">
+                      <span class="font-semibold text-emerald-400">
+                        {{ locale === 'tr' ? 'İmzalı Ham İşlem (Signed Raw TX Hex)' : 'Signed Raw Transaction Hex' }}
+                      </span>
+                      <button
+                        type="button"
+                        @click="copyText(unlockResult.signedRawTxHex, 'Signed Raw TX')"
+                        class="text-[#7695CD] hover:underline cursor-pointer"
+                      >
+                        {{ copiedLabel === 'Signed Raw TX' ? '✓' : t('btnCopy') }}
+                      </button>
+                    </div>
+                    <pre class="terminal-block p-3 rounded-xl text-[11px] overflow-x-auto break-all">{{ unlockResult.signedRawTxHex }}</pre>
                   </div>
-                  <pre class="terminal-block p-3 rounded-xl text-[11px] overflow-x-auto break-all">{{ unlockResult.signedRawTxHex }}</pre>
+
+                  <div
+                    v-if="unlockResult.computedTxid"
+                    class="grid grid-cols-1 gap-1.5 text-[10px] font-mono bg-[var(--bg-elevated)] p-2.5 rounded-xl border border-[var(--border-card)]"
+                  >
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="text-[var(--text-muted)]">TXID</span>
+                      <span class="truncate select-all">{{ unlockResult.computedTxid }}</span>
+                    </div>
+                    <div
+                      v-if="unlockResult.computedWtxid && unlockResult.computedWtxid !== unlockResult.computedTxid"
+                      class="flex items-center justify-between gap-2 text-sky-300"
+                    >
+                      <span>WTXID</span>
+                      <span class="truncate select-all">{{ unlockResult.computedWtxid }}</span>
+                    </div>
+                  </div>
                 </div>
               </div>
 
@@ -1986,96 +2031,96 @@
             </div>
           </div>
 
-          <!-- KristaTech Core v2.0.0.0 (Protocol 71000) Consensus & Hardening Reference -->
+          <!-- KristaTech Core v2.3.0.0 (Protocol 71008) Consensus & Hardening Reference -->
           <div class="krista-card p-5 space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-card)] pb-2.5">
               <h2 class="text-sm font-extrabold">
                 {{
                   locale === 'tr'
-                    ? 'KristaTech Core v2.0.0.0 (Protokol 71000) L-1 Konsensüs & Ekonomi Referansı'
-                    : 'KristaTech Core v2.0.0.0 (Protocol 71000) L-1 Consensus & Tokenomics Reference'
+                    ? 'KristaTech Core v2.3.0.0 (Protokol 71008) L-1 Konsensüs & Ekonomi Referansı'
+                    : 'KristaTech Core v2.3.0.0 (Protocol 71008) L-1 Consensus & Tokenomics Reference'
                 }}
               </h2>
               <span class="px-2 py-0.5 rounded-lg text-[10px] font-mono font-bold bg-[#7695CD]/15 text-[#7695CD]">
-                Proto 71000 • BIP-350
+                Proto 71008 • SegWit + BIP-350
               </span>
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
               <div class="krista-elevated p-3 space-y-1">
                 <div class="font-bold text-[#F5897C]">
-                  {{ locale === 'tr' ? 'KTDIP3 (wallet.dat mnmeta) & Dual-Track (8+2+3+2 • #200)' : 'KTDIP3 (wallet.dat mnmeta) & Dual-Track (8+2+3+2 • #200)' }}
+                  {{ locale === 'tr' ? 'KTIP-0016 3-Katmanlı Rol Ayrımı (10-Koltuk ADAM)' : 'KTIP-0016 3-Tier Role Separation (10-Seat ADAM)' }}
                 </div>
                 <p class="text-[11px] text-[var(--text-muted)] leading-relaxed">
                   {{
                     locale === 'tr'
-                      ? 'UPGRADE_DIP3=1 (Mainnet/Testnet/Regtest); masternode.conf wallet.dat (mnmeta: protx wallet_list/set_alias/remove_meta) içine taşındı + tip-driven sıcak düğüm keşfi. #200 itibarıyla Dual-Track (Balanced Model D 15 koltuk: 8 MN + 2 Coin-Lock + 3 Fonlu + 2 Open PoW), Adil VRF 4.200:250:10 (Model D MN VRF tabanı %55).'
-                      : 'UPGRADE_DIP3=1 (Mainnet/Testnet/Regtest); masternode.conf retired into wallet.dat mnmeta (protx wallet_list/set_alias/remove_meta) + tip-driven hot node discovery. Unified #200 Dual-Track (Balanced Model D 15 seats: 8 MN + 2 Coin-Lock + 3 Funded + 2 Open PoW), Fair VRF 4,200:250:10 (Model D MN VRF floor 55%).'
+                      ? 'Masternode’lar (4.200 KRISTA; KTDIP3 wallet.dat mnmeta) ADAM madencilik komitesi dışında yalnızca LLMQ (4/5–11/15) ve Koord. görevi görür. #200 ModelD ile 10 koltuklu ADAM komitesi: 6 Coin-Lock (250 KRISTA) + 4 Free Entry (0 KRISTA); eşik 5→3 Mainnet/Regtest, 3 Testnet.'
+                      : 'Masternodes (4,200 KRISTA; KTDIP3 wallet.dat mnmeta) handle LLMQ (4/5–11/15) & Coordinator duties outside the ADAM committee. #200 ModelD 10-seat ADAM committee: 6 Coin-Lock (250 KRISTA) + 4 Free Entry (0 KRISTA); quorum threshold 5->3 Mainnet/Regtest, 3 Testnet.'
                   }}
                 </p>
               </div>
 
               <div class="krista-elevated p-3 space-y-1">
                 <div class="font-bold text-[#7695CD]">
-                  {{ locale === 'tr' ? 'Ekonomi & Balanced Model D (v1.6.0+)' : 'Tokenomics & Balanced Model D (v1.6.0+)' }}
+                  {{ locale === 'tr' ? 'Ekonomi: Model D 50/30/20 & KTIP-0015 rewarddb' : 'Tokenomics: Model D 50/30/20 & KTIP-0015 rewarddb' }}
                 </div>
                 <p class="text-[11px] text-[var(--text-muted)] leading-relaxed">
                   {{
                     locale === 'tr'
-                      ? '210M tavan, 0 premine, 17 KRISTA (-%2,15/90g), %93 net + %7 Dev Fund. Balanced Model D: %5 Pasif MN / %10 İmzacı LLMQ (4/5–11/15, floor(2N/3)+1) / %60 Eşit Komite (%60/15 = %4,00/koltuk; 8+2+3+2) / %25 Üretici (%22 Staker [PoM 1.25x α=0.25, PoL 3x TX_CLTV_TIMELOCK, PoB 6x] + %3 Koord.).'
-                      : '210M cap, 0 premine, 17 KRISTA (-2.15%/90d), 93% net + 7% Dev Fund. Balanced Model D: 5% Passive MN / 10% Signer LLMQ (4/5–11/15, floor(2N/3)+1) / 60% Equal Committee (60%/15 = 4.00%/seat; 8+2+3+2) / 25% Producer (22% Staker [PoM 1.25x alpha=0.25, PoL 3x TX_CLTV_TIMELOCK, PoB 6x] + 3% Coord).'
+                      ? '210M tavan, 0 premine, 17 KRISTA (-%2,15/90g), %93 net + %7 240-blok Hazine. Model D: %10 Pasif MN / %40 İmzacı LLMQ (lag-1 "KTLQ" makbuzu) / %30 ADAM (%3,00/koltuk) / %20 Üretici (%17 Staker PoL 1x–3x + %3 Koord.). KTIP-0015 rewarddb: 4,20 KRISTA oto-ödeme, 24s (2.880 blk) hareketsizlik ödemesi, 90g "KTBRN" toz temizliği.'
+                      : '210M cap, 0 premine, 17 KRISTA (-2.15%/90d), 93% net + 7% 240-blk Treasury. Model D: 10% Passive MN / 40% Signer LLMQ (lag-1 "KTLQ" receipt) / 30% ADAM (3.00%/seat) / 20% Producer (17% Staker PoL 1x–3x + 3% Coord). KTIP-0015 rewarddb: 4.20 KRISTA auto-flush, 24h (2,880 blk) inactivity flush, 90d "KTBRN" dust prune.'
                   }}
                 </p>
               </div>
 
               <div class="krista-elevated p-3 space-y-1">
                 <div class="font-bold text-emerald-400">
-                  {{ locale === 'tr' ? 'Hardening v4 Madenci Kayıtları & BIP-65 CLTV' : 'Hardening v4 Miner Rules & BIP-65 CLTV' }}
+                  {{ locale === 'tr' ? 'Madenci Kayıtları & Adaptif HashX11KVS' : 'Miner Registration & Adaptive HashX11KVS' }}
                 </div>
                 <p class="text-[11px] text-[var(--text-muted)] leading-relaxed">
                   {{
                     locale === 'tr'
-                      ? '33B sıkıştırılmış PubKey (02/03 = PubKeyHash), <500M blok CLTV (+2880..+5760, 100-blok UTXO). V4 opsiyonel lider BLS öneki (<48B blsPubKey> <96B blsPoP> OP_2DROP). PoW: 240-anahtar 15-bit HashX11KVS, çift-hex nonce (1..520B), 32B Challenge (64 hex). Cüzdan TX_ADAM_* için otomatik BIP-65 nLockTime üretir.'
-                      : '33B compressed PubKey (02/03 = PubKeyHash), <500M block CLTV (+2880..+5760, 100-conf UTXO). V4 optional leading BLS prefix (<48B blsPubKey> <96B blsPoP> OP_2DROP). PoW: 240-key 15-bit HashX11KVS, even-hex nonce (1..520B), 32B Challenge (64 hex). Wallet auto-sets BIP-65 CLTV on TX_ADAM_* spends.'
+                      ? '33B sıkıştırılmış PK (02/03 = PKH), <500M blok CLTV (Coin-Lock +2880..+5760, 100-blok UTXO), opsiyonel V4 BLS öneki (<48B> <96B> OP_2DROP). Free Entry (0 KRISTA): 15–19b Mainnet / 12–16b Testnet / 8–12b Regtest, 20-blok Challenge tazeliği, 240-blok kira, tavan 240. 10 KRISTA Fonlu PoW-Lock kaldırılmıştır (bad-txns-powlock-deprecated).'
+                      : '33B compressed PK (02/03 = PKH), <500M block CLTV (Coin-Lock +2880..+5760, 100-conf), optional V4 BLS (<48B> <96B> OP_2DROP). Free Entry (0 KRISTA): 15–19b Mainnet / 12–16b Testnet / 8–12b Regtest, 20-blk challenge, 240-blk lease, cap 240. 10 KRISTA PoW-Lock deprecated (bad-txns-powlock-deprecated).'
                   }}
                 </p>
               </div>
 
               <div class="krista-elevated p-3 space-y-1">
                 <div class="font-bold text-[#F5897C]">
-                  {{ locale === 'tr' ? 'Hardening v3 / v4 & SEC-10 Güvenliği' : 'Hardening v3 / v4 & SEC-10 Security' }}
+                  {{ locale === 'tr' ? 'Tam SegWit (BIP-141/144) & Native Witness P2TR' : 'Full SegWit (BIP-141/144) & Native Witness P2TR' }}
                 </div>
                 <p class="text-[11px] text-[var(--text-muted)] leading-relaxed">
                   {{
                     locale === 'tr'
-                      ? 'Hardening v3/v4 (Height 1): LLMQ 2/3 BFT (4/5–11/15), BIP-341 Tapscript ECDSA TapSighash, strict low-S DER, secp256k1 eğri kontrolü, 4B CScriptNum, 520B hash160 sınırı, stack-input koşul desteği, OP_NOTIF/çift OP_ELSE reddi. Qt cüzdanda MORE ▾ -> Smart Contracts menüsünden erişilir.'
-                      : 'Hardening v3/v4 (Height 1): LLMQ 2/3 BFT (4/5–11/15), BIP-341 Tapscript ECDSA TapSighash, strict low-S DER, secp256k1 curve checks, 4B CScriptNum, 520B hash160 limit, stack-input expression support, OP_NOTIF/duplicate OP_ELSE rejection. Qt access: MORE ▾ -> Smart Contracts.'
+                      ? 'v2.1+ itibarıyla Tam SegWit (kt1q / tk1q / ktrt1q) ve Native Witness Taproot (kt1p / tk1p / ktrt1p, BIP-350 0x2bc830a3) aktiftir. Taproot harcamalarında scriptSig boştur; yığın, leafScript ve controlBlock BIP-144 txinwitness içinde taşınır (ayrı TXID / WTXID).'
+                      : 'Full SegWit (kt1q / tk1q / ktrt1q) and Native Witness Taproot (kt1p / tk1p / ktrt1p, BIP-350 0x2bc830a3) activated in v2.1+. Taproot spends use an empty scriptSig with args, leafScript, and controlBlock inside BIP-144 txinwitness (distinct TXID / WTXID).'
                   }}
                 </p>
               </div>
 
               <div class="krista-elevated p-3 space-y-1">
                 <div class="font-bold text-[#7695CD]">
-                  {{ locale === 'tr' ? 'Bech32m (BIP-350) & Tapscript (BIP-342)' : 'Bech32m (BIP-350) & Tapscript (BIP-342)' }}
+                  {{ locale === 'tr' ? 'MESCAL Tapscript (OP_CHECKSIGADD) & Çıplak Politika' : 'MESCAL Tapscript (OP_CHECKSIGADD) & Bare Policy' }}
                 </div>
                 <p class="text-[11px] text-[var(--text-muted)] leading-relaxed">
                   {{
                     locale === 'tr'
-                      ? 'BIP-350 (0x2bc830a3): kt1p / tk1p / ktrt1p. BIP-342: 1..520B leaf sınırı, 50+scriptSig ağırlık bütçesi, OP_CHECKSIGADD (0xba); OP_CHECKMULTISIG Tapscript’te devre dışı olduğu için çoklu imzada P2SH kullanılır.'
-                      : 'BIP-350 (0x2bc830a3): kt1p / tk1p / ktrt1p. BIP-342: 1..520B leaf limit, 50+scriptSig weight budget, OP_CHECKSIGADD (0xba); OP_CHECKMULTISIG is disabled in Tapscript, so multisig uses Legacy P2SH.'
+                      ? 'target: "legacy" | "tapscript" desteği: Tapscript çoklu imzada OP_CHECKSIGADD (0xba) + <m> OP_NUMEQUAL ve 32B x-only PK desteklenir (1..520B yaprak, <=2048 adım). Çıplak TX_MESCAL_CONTRACT sınırı: 1.650 B ve 15 sigop (Prefilter <=4.096 B). Tapscript ECDSA tanımlı hashtype (0x01) zorunludur.'
+                      : 'Supports target: "legacy" | "tapscript": Tapscript multisig compiles to OP_CHECKSIGADD (0xba) + <m> OP_NUMEQUAL and accepts 32B x-only PKs (1..520B leaf, <=2048 steps). Bare TX_MESCAL_CONTRACT standard policy: 1,650 B and 15 accurate sigops (prefilter <=4,096 B). Tapscript ECDSA requires defined hashtype (0x01).'
                   }}
                 </p>
               </div>
 
               <div class="krista-elevated p-3 space-y-1">
                 <div class="font-bold text-amber-400">
-                  {{ locale === 'tr' ? 'OP_RETURN Limiti, Ücret & Resmi Portal' : 'OP_RETURN Relay, Fee & Official Portal' }}
+                  {{ locale === 'tr' ? 'OP_RETURN, Budanan Özellikler, Portal & Explorer' : 'OP_RETURN, Pruned Rules, Portal & Explorer' }}
                 </div>
                 <p class="text-[11px] text-[var(--text-muted)] leading-relaxed">
                   {{
                     locale === 'tr'
-                      ? 'MAX_OP_RETURN_RELAY = 1024 B (yetkili MN pingleri dışında 1000x minRelayTxFee). Resmi Portal:'
-                      : 'MAX_OP_RETURN_RELAY = 1024 B (1000x minRelayTxFee outside authenticated MN pings). Official Portal:'
+                      ? 'PoM, PoB, FutureBlocks ve 1000x OP_RETURN ücreti kaldırıldı. MAX_OP_RETURN_RELAY = 83 B (ProTx muafiyeti <=640 B). Portal & Explorer:'
+                      : 'PoM, PoB, FutureBlocks & 1000x OP_RETURN fee removed. MAX_OP_RETURN_RELAY = 83 B (ProTx exempt <=640 B). Portal & Explorer:'
                   }}
                   <a
                     href="https://krista.kristalteknoloji.com"
@@ -2083,7 +2128,16 @@
                     rel="noopener noreferrer"
                     class="text-[#7695CD] hover:underline font-mono"
                   >
-                    https://krista.kristalteknoloji.com
+                    krista.kristalteknoloji.com
+                  </a>
+                  <span> • </span>
+                  <a
+                    href="https://explorer.kristalteknoloji.com"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="text-emerald-400 hover:underline font-mono"
+                  >
+                    explorer.kristalteknoloji.com
                   </a>
                 </p>
               </div>
@@ -2541,16 +2595,16 @@ const categoryFilters = [
 
 const opcodeDocs = [
   { role: 'lock-time', params: 'inputs[Lock-Until] / time (uint32; <500M blok, >=500M unix)', cscript: '<time> OP_CHECKLOCKTIMEVERIFY OP_DROP' },
-  { role: 'check-signature-verification', params: 'verify: false/true, inputs[Pubkey] / pubkey (33/65B secp256k1)', cscript: '<pubkey> OP_CHECKSIG (verify:false) | OP_CHECKSIGVERIFY' },
+  { role: 'check-signature-verification', params: 'verify: false/true, pubkey (32B x-only [tapscript] veya 33/65B secp256k1)', cscript: '<pubkey> OP_CHECKSIG (verify:false) | OP_CHECKSIGVERIFY' },
   { role: 'equalverify-checksig', params: 'inputs[PubkeyHash] / pubkey-hash (20B)', cscript: 'OP_DUP OP_HASH160 <hash> OP_EQUALVERIFY OP_CHECKSIG' },
-  { role: 'multi-signature', params: 'inputs[m, Signatures[], n] (1<=m<=n<=20) — Legacy P2SH (BIP-342 Tapscript’te kapalı)', cscript: '<m> <pk1>...<pkn> <n> OP_CHECKMULTISIG' },
+  { role: 'multi-signature', params: 'm, n, pubkeys[] (1<=m<=n<=20) — Tapscript (P2TR) & Legacy P2SH', cscript: 'Tapscript: <pk0> OP_CHECKSIG (<pki> OP_CHECKSIGADD)* <m> OP_NUMEQUAL  |  Legacy: <m> <pks> <n> OP_CHECKMULTISIG' },
   { role: 'hash160', params: 'mode: htlc-equal | hash-equalverify | cpp-push-hash160 (<=520B), inputs[Hash160]', cscript: 'OP_HASH160 <hash> OP_EQUAL  |  OP_HASH160 <hash> OP_EQUALVERIFY  |  <val(<=520B)> OP_HASH160' },
-  { role: 'if-condition', params: 'expressions[] (zorunlu; stack-input veya karşılaştırma), true[], false[] (OP_NOTIF ve çift OP_ELSE yasak)', cscript: '[expr OP_BOOLAND] OP_IF <true> [OP_ELSE <false>] OP_ENDIF' },
-  { role: 'stack-input', params: 'yalnızca if-condition.expressions[] içinde; 0 bayt üretir (witness/scriptSig TRUE/FALSE tüketir)', cscript: '(0 B — yığından OP_IF koşul öğesi tüketir)' },
-  { role: 'coin-lock-miner', params: '33B compressed PK (02/03), <500M blk, 20B PKH + opsiyonel V4 BLS (bls-pubkey 48B, bls-pop 96B)', cscript: '[<BLS_PK(48B)> <BLS_PoP(96B)> OP_2DROP] <MinerPK(33B)> OP_DROP <LockBlk> OP_CLTV OP_DROP P2PKH' },
-  { role: 'pow-miner', params: 'even-hex Nonce (1..520B), 32B Challenge (64 hex), 33B PK, <500M blk, 20B PKH + opsiyonel V4 BLS', cscript: '[<48B> <96B> OP_2DROP] <Nonce> <Challenge(32B)> <PK(33B)> 3xOP_DROP <LockBlk> OP_CLTV OP_DROP P2PKH' },
+  { role: 'if-condition', params: 'expressions[] (zorunlu; stack-input/karşılaştırma, iç içe condition yasak), true[], false[]', cscript: '[expr OP_BOOLAND] OP_IF <true> [OP_ELSE <false>] OP_ENDIF' },
+  { role: 'stack-input', params: 'yalnızca if-condition.expressions[] içinde; 0 bayt üretir (witness TRUE/FALSE tüketir)', cscript: '(0 B — yığından OP_IF koşul öğesi tüketir)' },
+  { role: 'coin-lock-miner', params: '33B compressed PK (02/03), <500M blk, 20B PKH + opsiyonel V4 BLS (48B/96B)', cscript: '[<BLS_PK(48B)> <BLS_PoP(96B)> OP_2DROP] <MinerPK(33B)> OP_DROP <LockBlk> OP_CLTV OP_DROP P2PKH' },
+  { role: 'pow-miner', params: 'even-hex Nonce (1..520B), 32B Challenge (<=20 blk), 33B PK, <500M blk, 20B PKH + V4 BLS', cscript: '[<48B> <96B> OP_2DROP] <Nonce> <Challenge(32B)> <PK(33B)> 3xOP_DROP <LockBlk> OP_CLTV OP_DROP P2PKH' },
   { role: 'number / add / sub', params: 'inputs[value] / value (4B CScriptNum: -2147483647..2147483647)', cscript: '<value> / OP_ADD / OP_SUB / OP_NUMEQUAL / OP_GREATERTHAN' },
-  { role: 'Tapscript (BIP-342 / BIP-341)', params: '<= 520B leaf, 50+scriptSig weight, SIGVERSION_TAPSCRIPT TapSighash, no OP_CHECKMULTISIG', cscript: 'OP_CHECKSIGADD (0xba) | OP_CODESEPARATOR (0xab)' }
+  { role: 'Tapscript & SegWit (v2.3)', params: 'target: "legacy" | "tapscript", <=520B leaf, <=1650B / 15 sigops bare, BIP-144 witness', cscript: 'OP_CHECKSIGADD (0xba) | OP_CODESEPARATOR (0xab) | SegWit v0 (kt1q) & P2TR (kt1p)' }
 ]
 
 function detectPersonaLabel(val: any): string {
@@ -3080,10 +3134,11 @@ function onSelectUnlockContract() {
   const amountKrista = c.amountKrista || 100
   unlockForm.value.spendAmount = amountKrista
   unlockForm.value.inputAmountSats = Math.round(amountKrista * 1e8)
-  unlockForm.value.scriptHex = c.scriptHex
+  const useTaproot = c.taproot?.spendable !== false
+  unlockForm.value.appendTaprootScriptPath = useTaproot
+  unlockForm.value.scriptHex = useTaproot && c.taproot?.leafScript ? c.taproot.leafScript : c.scriptHex
   unlockForm.value.controlBlockHex = c.taproot?.controlBlock || ''
-  unlockForm.value.appendTaprootScriptPath = c.taproot?.spendable !== false
-  unlockForm.value.prevScriptPubKeyHex = c.taproot?.spendable !== false ? (c.taproot?.scriptPubKey || '') : ''
+  unlockForm.value.prevScriptPubKeyHex = useTaproot ? (c.taproot?.scriptPubKey || '') : ''
   selectedUnlockBranchIdx.value = 0
   const firstBranch = c.summary?.branches?.[0]
   if (firstBranch) {
@@ -3094,16 +3149,27 @@ function onSelectUnlockContract() {
 function populateStackFromBranch(branch: any, _branchIdx: number) {
   const items: Array<{ type: string; value: string }> = []
   unlockForm.value.lockTime = branch.requiresLockTime || 0
+  const isTaproot = Boolean(unlockForm.value.appendTaprootScriptPath)
+  const placeholderSig =
+    '3044022079be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f817980220483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b801'
 
-  if (branch.hasMultiSig || branch.requiresSignatures > 1) {
-    items.push({ type: 'number', value: '0' })
-  }
-  for (let i = 0; i < (branch.requiresSignatures || 1); i++) {
-    items.push({
-      type: 'signature',
-      value:
-        '3044022079be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f817980220483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b801'
-    })
+  if (branch.hasMultiSig && isTaproot) {
+    // BIP-342 OP_CHECKSIGADD: n slots (bottom = pk_{n-1} .. top = pk_0); place skipped empty slots before required sigs
+    const total = Math.max(1, Number(branch.totalSigners || branch.pubkeys?.length || branch.requiresSignatures || 1))
+    const req = Math.min(total, Math.max(1, Number(branch.requiresSignatures || 1)))
+    for (let i = 0; i < total - req; i++) {
+      items.push({ type: 'number', value: '0' })
+    }
+    for (let i = 0; i < req; i++) {
+      items.push({ type: 'signature', value: placeholderSig })
+    }
+  } else {
+    if (branch.hasMultiSig || branch.requiresSignatures > 1) {
+      items.push({ type: 'number', value: '0' })
+    }
+    for (let i = 0; i < (branch.requiresSignatures || 1); i++) {
+      items.push({ type: 'signature', value: placeholderSig })
+    }
   }
   if (branch.pubkeyHashes?.length || branch.requiresCoinLockMiner || branch.requiresPowMiner) {
     items.push({
@@ -3119,7 +3185,9 @@ function populateStackFromBranch(branch: any, _branchIdx: number) {
     }
   } else if (branch.pathLabel?.includes('ELSE (FALSE)')) {
     if (branch.conditionExprKind === 'multisig') {
-      const dummyZeroCount = (branch.conditionExprM || 2) + 1
+      const dummyZeroCount = isTaproot
+        ? Number(branch.conditionExprN || branch.conditionExprM || 2)
+        : Number(branch.conditionExprM || 2) + 1
       for (let i = 0; i < dummyZeroCount; i++) {
         items.push({ type: 'number', value: '0' })
       }
@@ -3135,10 +3203,12 @@ function simulateCompiledBranch(branchIdx = 0) {
   selectedUnlockBranchIdx.value = branchIdx
   if (compileResult.value?.valid) {
     const taproot = compileResult.value.taproot
-    unlockForm.value.scriptHex = compileResult.value.scriptHex
+    const useTaproot = taproot?.spendable !== false
+    unlockForm.value.appendTaprootScriptPath = useTaproot
+    unlockForm.value.scriptHex =
+      useTaproot && taproot?.leafScript ? taproot.leafScript : compileResult.value.scriptHex
     unlockForm.value.controlBlockHex = taproot?.controlBlock || ''
-    unlockForm.value.appendTaprootScriptPath = taproot?.spendable !== false
-    unlockForm.value.prevScriptPubKeyHex = taproot?.spendable !== false ? (taproot?.scriptPubKey || '') : ''
+    unlockForm.value.prevScriptPubKeyHex = useTaproot ? (taproot?.scriptPubKey || '') : ''
     if (!unlockForm.value.inputAmountSats && unlockForm.value.spendAmount) {
       unlockForm.value.inputAmountSats = Math.round(unlockForm.value.spendAmount * 1e8)
     }
@@ -3160,11 +3230,15 @@ function openUnlockWizardWithBranch(inspected: any, branchIdx: number) {
   const amountKrista = inspected.amountKrista || 100
   unlockForm.value.spendAmount = amountKrista
   unlockForm.value.inputAmountSats = Math.round(amountKrista * 1e8)
-  unlockForm.value.scriptHex = inspected.decompiled?.scriptHex || ''
-  unlockForm.value.controlBlockHex = inspected.decompiled?.taproot?.controlBlock || ''
   const targetTaproot = inspected.taproot || inspected.decompiled?.taproot
-  unlockForm.value.appendTaprootScriptPath = targetTaproot?.spendable !== false
-  unlockForm.value.prevScriptPubKeyHex = targetTaproot?.spendable !== false ? (targetTaproot?.scriptPubKey || '') : ''
+  const useTaproot = targetTaproot?.spendable !== false
+  unlockForm.value.appendTaprootScriptPath = useTaproot
+  unlockForm.value.scriptHex =
+    useTaproot && targetTaproot?.leafScript
+      ? targetTaproot.leafScript
+      : inspected.decompiled?.scriptHex || ''
+  unlockForm.value.controlBlockHex = targetTaproot?.controlBlock || ''
+  unlockForm.value.prevScriptPubKeyHex = useTaproot ? (targetTaproot?.scriptPubKey || '') : ''
   const br = inspected.decompiled?.summary?.branches?.[branchIdx]
   if (br) {
     populateStackFromBranch(br, branchIdx)

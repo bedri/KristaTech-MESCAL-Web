@@ -198,11 +198,25 @@ export function getTrackedContracts(network?: NetworkType): TrackedMescalContrac
     try {
       const scriptBuf = Buffer.from(c.scriptHex, 'hex')
       const internalKey = c.taproot?.internalPubkey || DEFAULT_TAPROOT_INTERNAL_KEY
+      let taproot: TaprootOutput
+      if (c.mescalJson && c.mescalJson.target !== 'legacy') {
+        const compiled = compileMescal(c.mescalJson, targetNet, internalKey)
+        taproot = compiled.valid
+          ? compiled.taproot
+          : compileScriptToTaproot(Buffer.from(c.taproot?.leafScript || c.scriptHex, 'hex'), internalKey, targetNet)
+      } else {
+        taproot = compileScriptToTaproot(Buffer.from(c.taproot?.leafScript || c.scriptHex, 'hex'), internalKey, targetNet)
+        if (c.mescalJson?.target === 'legacy') {
+          taproot.spendable = false
+          taproot.unsupportedReason =
+            "MESCAL contract specifies target 'legacy', which is incompatible with Tapscript compilation"
+        }
+      }
       return {
         ...c,
         network: targetNet,
         p2shAddress: computeP2shAddress(scriptBuf, targetNet),
-        taproot: compileScriptToTaproot(scriptBuf, internalKey, targetNet)
+        taproot
       }
     } catch {
       return c

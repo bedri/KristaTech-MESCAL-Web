@@ -1,6 +1,12 @@
 import crypto from 'node:crypto'
-import { secp256k1 } from '@noble/curves/secp256k1'
+import { secp256k1, schnorr } from '@noble/curves/secp256k1'
 import type { NetworkType } from './rpc'
+
+export type MescalCompileTarget = 'legacy' | 'tapscript'
+
+export const MAX_STANDARD_BARE_MESCAL_SIZE = 1650
+export const MAX_STANDARD_BARE_MESCAL_SIGOPS = 15
+export const MAX_MESCAL_COMPILE_STEPS = 2048
 
 // Standard BIP-341 NUMS (Nothing Up My Sleeve) x-only internal public key
 export const DEFAULT_TAPROOT_INTERNAL_KEY =
@@ -213,6 +219,18 @@ export function isValidCompressedPubkeyHex(pk: unknown): pk is string {
   return isValidPubkeyHex(pk) && pk.length === 66
 }
 
+export function isValidXOnlyPubkeyHex(pk: unknown): pk is string {
+  if (typeof pk !== 'string' || !isHex(pk) || pk.length !== 64) return false
+  const lower = pk.toLowerCase()
+  try {
+    const pt = secp256k1.ProjectivePoint.fromHex('02' + lower)
+    pt.assertValidity()
+    return !pt.equals(secp256k1.ProjectivePoint.ZERO)
+  } catch {
+    return false
+  }
+}
+
 export function isValidTxid(txid: unknown): txid is string {
   return typeof txid === 'string' && txid.length === 64 && isHex(txid)
 }
@@ -313,8 +331,9 @@ export function base58CheckDecode(str: string): Buffer | null {
   return body
 }
 
-// Bech32m implementation for KristaTech P2TR addresses (matching src/bech32.cpp:123 Encoding::BECH32M = 0x2bc830a3 BIP-350)
+// Bech32 (BIP-173) / Bech32m (BIP-350) implementation matching src/bech32.cpp & src/base58.cpp
 const BECH32_CHARSET = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l'
+const BECH32_CONST = 1
 const BECH32M_CONST = 0x2bc830a3
 const LEGACY_BECH32M_CONST = 0x3fffffff
 
@@ -359,16 +378,21 @@ function convertBits(data: Uint8Array, fromBits: number, toBits: number, pad: bo
   return ret
 }
 
-export function encodeBech32mAddress(hrp: string, witnessVersion: number, program: Buffer): string {
+export function encodeBech32Address(hrp: string, witnessVersion: number, program: Buffer): string {
+  const checksumConst = witnessVersion === 0 ? BECH32_CONST : BECH32M_CONST
   const words = [witnessVersion, ...convertBits(program, 8, 5, true)]
   const values = [...bech32HrpExpand(hrp), ...words, 0, 0, 0, 0, 0, 0]
-  const polymod = bech32Polymod(values) ^ BECH32M_CONST
+  const polymod = bech32Polymod(values) ^ checksumConst
   const checksum: number[] = []
   for (let i = 0; i < 6; i++) {
     checksum.push((polymod >>> (5 * (5 - i))) & 31)
   }
   const combined = [...words, ...checksum]
   return `${hrp}1${combined.map(c => BECH32_CHARSET[c]).join('')}`
+}
+
+export function encodeBech32mAddress(hrp: string, witnessVersion: number, program: Buffer): string {
+  return encodeBech32Address(hrp, witnessVersion, program)
 }
 
 export function decodeBech32mAddress(addr: string): { hrp: string; witnessVersion: number; program: Buffer } | null {
@@ -383,11 +407,16 @@ export function decodeBech32mAddress(addr: string): { hrp: string; witnessVersio
     if (idx === -1) return null
     dataWords.push(idx)
   }
-  const polymod = bech32Polymod([...bech32HrpExpand(hrp), ...dataWords])
-  if (polymod !== BECH32M_CONST && polymod !== LEGACY_BECH32M_CONST && polymod !== 1) return null
   const payloadWords = dataWords.slice(0, dataWords.length - 6)
   if (payloadWords.length < 1) return null
   const witnessVersion = payloadWords[0]!
+  if (witnessVersion > 16) return null
+  const polymod = bech32Polymod([...bech32HrpExpand(hrp), ...dataWords])
+  if (witnessVersion === 0) {
+    if (polymod !== BECH32_CONST) return null
+  } else {
+    if (polymod !== BECH32M_CONST && polymod !== LEGACY_BECH32M_CONST) return null
+  }
   const progBytes = convertBits(Uint8Array.from(payloadWords.slice(1)), 5, 8, false)
   return {
     hrp,
@@ -506,6 +535,37 @@ export function parseScriptChunks(script: Buffer): ScriptChunk[] | null {
     }
   }
   return chunks
+}
+
+/**
+ * Computes accurate signature operation count matching CScript::GetSigOpCount(true)
+ * in KristaTech Core (used for MAX_STANDARD_BARE_MESCAL_SIGOPS = 15 policy).
+ */
+export function computeAccurateSigOpCount(scriptBuf: Buffer): number {
+  const chunks = parseScriptChunks(scriptBuf)
+  if (!chunks) return 0
+  let n = 0
+  let lastOpcode = 0xff
+  let lastHasData = false
+  for (const chunk of chunks) {
+    if (!chunk.data) {
+      if (chunk.opcode === OPCODES.OP_CHECKSIG || chunk.opcode === OPCODES.OP_CHECKSIGVERIFY) {
+        n += 1
+      } else if (
+        chunk.opcode === OPCODES.OP_CHECKMULTISIG ||
+        chunk.opcode === OPCODES.OP_CHECKMULTISIGVERIFY
+      ) {
+        if (!lastHasData && lastOpcode >= OPCODES.OP_1 && lastOpcode <= OPCODES.OP_16) {
+          n += lastOpcode - OPCODES.OP_1 + 1
+        } else {
+          n += 20
+        }
+      }
+    }
+    lastOpcode = chunk.opcode
+    lastHasData = Boolean(chunk.data)
+  }
+  return n
 }
 
 export function scriptToAsm(scriptHex: string): string {
@@ -636,7 +696,8 @@ export function extractBasicParams(basicObj: Record<string, any>): Record<string
             typeof i === 'object' &&
             (String(i.name || '').toLowerCase().startsWith('pubkey') ||
               String(i.type || '').toLowerCase() === 'pubkey' ||
-              isValidPubkeyHex(i.value))
+              isValidPubkeyHex(i.value) ||
+              isValidXOnlyPubkeyHex(i.value))
         )
         if (pkInputs.length > 0) {
           pubkeys = pkInputs.map(i => i.value)
@@ -646,10 +707,15 @@ export function extractBasicParams(basicObj: Record<string, any>): Record<string
           pubkeys = inputs.slice(1, -1).map(i => i?.value)
         }
       }
-      if (mVal === undefined && inputs[0] && !isValidPubkeyHex(inputs[0].value)) {
+      if (mVal === undefined && inputs[0] && !isValidPubkeyHex(inputs[0].value) && !isValidXOnlyPubkeyHex(inputs[0].value)) {
         mVal = inputs[0].value
       }
-      if (nVal === undefined && inputs[inputs.length - 1] && !isValidPubkeyHex(inputs[inputs.length - 1]!.value)) {
+      if (
+        nVal === undefined &&
+        inputs[inputs.length - 1] &&
+        !isValidPubkeyHex(inputs[inputs.length - 1]!.value) &&
+        !isValidXOnlyPubkeyHex(inputs[inputs.length - 1]!.value)
+      ) {
         nVal = inputs[inputs.length - 1]!.value
       }
     }
@@ -780,7 +846,8 @@ function resolveOptionalV4BlsPrefix(
 function compileBasicObj(
   basicObj: Record<string, any>,
   outParts: Buffer[],
-  inConditionExpr: boolean = false
+  inConditionExpr: boolean = false,
+  target: MescalCompileTarget = 'legacy'
 ): { ok: boolean; error?: string } {
   if (!basicObj || typeof basicObj !== 'object' || typeof basicObj.role !== 'string') {
     return { ok: false, error: "Basic object missing 'role'" }
@@ -832,7 +899,11 @@ function compileBasicObj(
         : typeof params.pubkey === 'string' && isHex(params.pubkey) && params.pubkey.length === 40
           ? params.pubkey
           : null
-    if (candidateHash && !isValidPubkeyHex(params.pubkey)) {
+    const allowXOnly = target === 'tapscript'
+    const isValidSigKey = allowXOnly
+      ? isValidPubkeyHex(params.pubkey) || isValidXOnlyPubkeyHex(params.pubkey)
+      : isValidPubkeyHex(params.pubkey)
+    if (candidateHash && !isValidSigKey) {
       // C++ decompiler compatibility: if check-signature-verification carries a 20-byte pubkey-hash, emit standard P2PKH (equalverify-checksig)
       outParts.push(Buffer.from([OPCODES.OP_DUP, OPCODES.OP_HASH160]))
       outParts.push(pushData(Buffer.from(candidateHash, 'hex')))
@@ -844,8 +915,13 @@ function compileBasicObj(
           error: 'check-signature-verification inside if-condition expressions cannot set verify=true'
         }
       }
-      if (!isValidPubkeyHex(params.pubkey)) {
-        return { ok: false, error: 'Invalid pubkey value (must be 66 hex chars starting with 02/03 or 130 hex chars starting with 04 on secp256k1)' }
+      if (!isValidSigKey) {
+        return {
+          ok: false,
+          error: allowXOnly
+            ? 'Invalid pubkey value (must be 32-byte x-only, 33-byte compressed 02/03, or 65-byte uncompressed 04 on secp256k1)'
+            : 'Invalid pubkey value (must be 66 hex chars starting with 02/03 or 130 hex chars starting with 04 on secp256k1)'
+        }
       }
       outParts.push(pushData(Buffer.from(params.pubkey, 'hex')))
       outParts.push(Buffer.from([params.verify && !inConditionExpr ? OPCODES.OP_CHECKSIGVERIFY : OPCODES.OP_CHECKSIG]))
@@ -875,15 +951,31 @@ function compileBasicObj(
     if (m < 1 || n < m || n > 20 || params.pubkeys.length !== n) {
       return { ok: false, error: 'Invalid m or n in multi-signature (1 <= m <= n <= 20)' }
     }
-    outParts.push(pushInt64(m))
+    const isTapscript = target === 'tapscript'
     for (const pk of params.pubkeys) {
-      if (!isValidPubkeyHex(pk)) {
+      const validKey = isTapscript ? isValidPubkeyHex(pk) || isValidXOnlyPubkeyHex(pk) : isValidPubkeyHex(pk)
+      if (!validKey) {
         return { ok: false, error: 'Invalid pubkey in multi-signature' }
       }
-      outParts.push(pushData(Buffer.from(pk, 'hex')))
     }
-    outParts.push(pushInt64(n))
-    outParts.push(Buffer.from([params.verify ? OPCODES.OP_CHECKMULTISIGVERIFY : OPCODES.OP_CHECKMULTISIG]))
+    if (isTapscript) {
+      // BIP-342 Tapscript multisig: <pk_0> OP_CHECKSIG <pk_1> OP_CHECKSIGADD ... <m> OP_NUMEQUAL
+      outParts.push(pushData(Buffer.from(params.pubkeys[0], 'hex')))
+      outParts.push(Buffer.from([OPCODES.OP_CHECKSIG]))
+      for (let i = 1; i < params.pubkeys.length; i++) {
+        outParts.push(pushData(Buffer.from(params.pubkeys[i], 'hex')))
+        outParts.push(Buffer.from([OPCODES.OP_CHECKSIGADD]))
+      }
+      outParts.push(pushInt64(m))
+      outParts.push(Buffer.from([OPCODES.OP_NUMEQUAL]))
+    } else {
+      outParts.push(pushInt64(m))
+      for (const pk of params.pubkeys) {
+        outParts.push(pushData(Buffer.from(pk, 'hex')))
+      }
+      outParts.push(pushInt64(n))
+      outParts.push(Buffer.from([params.verify ? OPCODES.OP_CHECKMULTISIGVERIFY : OPCODES.OP_CHECKMULTISIG]))
+    }
   } else if (role === 'lock-time') {
     if (inConditionExpr) {
       return { ok: false, error: 'lock-time cannot be used inside an if-condition expression' }
@@ -1022,10 +1114,15 @@ function compileActionNode(
   root: any,
   outParts: Buffer[],
   depth: number,
-  inConditionExpr: boolean = false
+  inConditionExpr: boolean = false,
+  target: MescalCompileTarget = 'legacy',
+  stepsRef: { count: number } = { count: 0 }
 ): { ok: boolean; error?: string } {
   if (depth > 32) {
     return { ok: false, error: 'Maximum recursion depth (32) exceeded' }
+  }
+  if (++stepsRef.count > MAX_MESCAL_COMPILE_STEPS) {
+    return { ok: false, error: 'Maximum MESCAL compilation complexity exceeded' }
   }
 
   let resolved = node
@@ -1074,8 +1171,14 @@ function compileActionNode(
 
   const type = resolved.type
   if (type === 'basic') {
-    return compileBasicObj(resolved, outParts, inConditionExpr)
+    return compileBasicObj(resolved, outParts, inConditionExpr, target)
   } else if (type === 'condition') {
+    if (inConditionExpr) {
+      return { ok: false, error: 'Nested condition blocks are not allowed inside condition expressions' }
+    }
+    if (++stepsRef.count > MAX_MESCAL_COMPILE_STEPS) {
+      return { ok: false, error: 'Maximum MESCAL compilation complexity exceeded' }
+    }
     if (resolved.role !== 'if-condition') {
       return { ok: false, error: 'Unsupported condition role (expected if-condition)' }
     }
@@ -1091,7 +1194,7 @@ function compileActionNode(
       return { ok: false, error: "if-condition requires at least one non-empty branch ('true' or 'false')" }
     }
     for (let i = 0; i < resolved.expressions.length; i++) {
-      const res = compileActionNode(resolved.expressions[i], root, outParts, depth + 1, true)
+      const res = compileActionNode(resolved.expressions[i], root, outParts, depth + 1, true, target, stepsRef)
       if (!res.ok) return res
       if (i > 0) {
         outParts.push(Buffer.from([OPCODES.OP_BOOLAND]))
@@ -1099,13 +1202,13 @@ function compileActionNode(
     }
     outParts.push(Buffer.from([OPCODES.OP_IF]))
     for (const item of trueBranch) {
-      const res = compileActionNode(item, root, outParts, depth + 1, false)
+      const res = compileActionNode(item, root, outParts, depth + 1, false, target, stepsRef)
       if (!res.ok) return res
     }
     if (falseBranch.length > 0) {
       outParts.push(Buffer.from([OPCODES.OP_ELSE]))
       for (const item of falseBranch) {
-        const res = compileActionNode(item, root, outParts, depth + 1, false)
+        const res = compileActionNode(item, root, outParts, depth + 1, false, target, stepsRef)
         if (!res.ok) return res
       }
     }
@@ -1116,7 +1219,7 @@ function compileActionNode(
       return { ok: false, error: 'Contract actions must be a non-empty array' }
     }
     for (const item of resolved.actions) {
-      const res = compileActionNode(item, root, outParts, depth + 1, inConditionExpr)
+      const res = compileActionNode(item, root, outParts, depth + 1, inConditionExpr, target, stepsRef)
       if (!res.ok) return res
     }
     return { ok: true }
@@ -1149,10 +1252,13 @@ export interface MescalCompileResult {
   valid: boolean
   error?: string
   contractName: string
+  target: MescalCompileTarget
   scriptHex: string
   asm: string
+  taprootAsm: string
   byteSize: number
   opcodeCount: number
+  sigOpCount: number
   recommendedAddressType: 'taproot' | 'p2sh'
   p2shAddress: string
   taproot: TaprootOutput
@@ -1176,6 +1282,7 @@ export interface ContractBranchInfo {
   requiresPowMiner?: string | number
   conditionExprKind?: 'hash160' | 'checksig' | 'multisig' | 'other'
   conditionExprM?: number
+  conditionExprN?: number
 }
 
 export interface ContractAnalysisSummary {
@@ -1221,8 +1328,8 @@ export function analyzeMescalJson(contractObj: Record<string, any>): {
       warnings.push({
         severity: 'critical',
         code: 'MINER_UNCOMPRESSED_PUBKEY',
-        messageTr: `${pathLabel} dalındaki ${txLabel} kaydında sıkıştırılmamış (65-bayt) açık anahtar kullanılmış. KristaTech Core v1.6.0.0 yalnızca 33-bayt sıkıştırılmış açık anahtar (02/03...) kabul eder.`,
-        messageEn: `Branch ${pathLabel} uses an uncompressed (65-byte) public key in ${txLabel}. KristaTech Core v1.6.0.0 strictly requires a 33-byte compressed public key (02/03...).`
+        messageTr: `${pathLabel} dalındaki ${txLabel} kaydında sıkıştırılmamış (65-bayt) açık anahtar kullanılmış. KristaTech Core v2.3.0.0 yalnızca 33-bayt sıkıştırılmış açık anahtar (02/03...) kabul eder.`,
+        messageEn: `Branch ${pathLabel} uses an uncompressed (65-byte) public key in ${txLabel}. KristaTech Core v2.3.0.0 strictly requires a 33-byte compressed public key (02/03...).`
       })
     }
     if (isValidCompressedPubkeyHex(pk) && isHex(pkh) && pkh.length === 40) {
@@ -1240,8 +1347,8 @@ export function analyzeMescalJson(contractObj: Record<string, any>): {
       warnings.push({
         severity: 'warning',
         code: 'MINER_LOCKTIME_NOT_BLOCK_HEIGHT',
-        messageTr: `${pathLabel} dalındaki ${txLabel} için UNIX zaman damgası (${t}) girilmiş. KristaTech v1.6.0.0 madenci kilitlerinde yalnızca < 500.000.000 blok yüksekliği (örn. +2900 blok) kabul edilir.`,
-        messageEn: `Branch ${pathLabel} uses a UNIX timestamp (${t}) in ${txLabel}. KristaTech v1.6.0.0 requires a block-height locktime < 500,000,000 (e.g. nextHeight + 2900).`
+        messageTr: `${pathLabel} dalındaki ${txLabel} için UNIX zaman damgası (${t}) girilmiş. KristaTech v2.3.0.0 madenci kilitlerinde yalnızca < 500.000.000 blok yüksekliği (örn. +2900 blok) kabul edilir.`,
+        messageEn: `Branch ${pathLabel} uses a UNIX timestamp (${t}) in ${txLabel}. KristaTech v2.3.0.0 requires a block-height locktime < 500,000,000 (e.g. nextHeight + 2900).`
       })
     }
     if (roleName === 'pow-miner') {
@@ -1259,8 +1366,8 @@ export function analyzeMescalJson(contractObj: Record<string, any>): {
         warnings.push({
           severity: 'warning',
           code: 'POW_MINER_CHALLENGE_SIZE',
-          messageTr: `${pathLabel} dalındaki TX_ADAM_POWLOCK challenge alanı tam 32 baytlık blok hash (64 hex karakter, <= 100 blok taze) olmalıdır.`,
-          messageEn: `Branch ${pathLabel} TX_ADAM_POWLOCK challenge must be an exact 32-byte block hash (64 hex chars, <= 100 blocks old) to pass MatchPoWLockRegistration.`
+          messageTr: `${pathLabel} dalındaki TX_ADAM_POWLOCK challenge alanı tam 32 baytlık blok hash (64 hex karakter, <= 20 blok taze) olmalıdır.`,
+          messageEn: `Branch ${pathLabel} TX_ADAM_POWLOCK challenge must be an exact 32-byte block hash (64 hex chars, <= 20 blocks old) to pass MatchPoWLockRegistration.`
         })
       }
     }
@@ -1272,6 +1379,7 @@ export function analyzeMescalJson(contractObj: Record<string, any>): {
     branchMeta?: {
       conditionExprKind?: 'hash160' | 'checksig' | 'multisig' | 'other'
       conditionExprM?: number
+      conditionExprN?: number
     }
   ) {
     const branchInfo: ContractBranchInfo = {
@@ -1281,7 +1389,13 @@ export function analyzeMescalJson(contractObj: Record<string, any>): {
       hasMultiSig: false,
       pubkeys: [],
       pubkeyHashes: [],
-      ...(branchMeta ? { conditionExprKind: branchMeta.conditionExprKind, conditionExprM: branchMeta.conditionExprM } : {})
+      ...(branchMeta
+        ? {
+            conditionExprKind: branchMeta.conditionExprKind,
+            conditionExprM: branchMeta.conditionExprM,
+            conditionExprN: branchMeta.conditionExprN
+          }
+        : {})
     }
     let seenTerminalSig = false
     let seenLockTimeAfterSig = false
@@ -1396,13 +1510,16 @@ export function analyzeMescalJson(contractObj: Record<string, any>): {
         }
         let exprKind: 'hash160' | 'checksig' | 'multisig' | 'other' = 'other'
         let exprM: number | undefined
+        let exprN: number | undefined
         if (exprs.some((ex: any) => ex?.role === 'hash160')) {
           exprKind = 'hash160'
         } else {
           const msEx = exprs.find((ex: any) => ex?.role === 'multi-signature')
           if (msEx) {
             exprKind = 'multisig'
-            exprM = Number(extractBasicParams(msEx).m || 1)
+            const msParams = extractBasicParams(msEx)
+            exprM = Number(msParams.m || 1)
+            exprN = Number(msParams.n || (Array.isArray(msParams.pubkeys) ? msParams.pubkeys.length : exprM))
           } else if (
             exprs.some(
               (ex: any) => ex?.role === 'check-signature-verification' || ex?.role === 'equalverify-checksig'
@@ -1411,7 +1528,7 @@ export function analyzeMescalJson(contractObj: Record<string, any>): {
             exprKind = 'checksig'
           }
         }
-        const subMeta = { conditionExprKind: exprKind, conditionExprM: exprM }
+        const subMeta = { conditionExprKind: exprKind, conditionExprM: exprM, conditionExprN: exprN }
         if (Array.isArray(act.true)) {
           const combinedTrue = [...precedingBasics, ...exprs, ...act.true]
           inspectActionList(combinedTrue, `${pathLabel} → IF (TRUE)`, subMeta)
@@ -1449,17 +1566,6 @@ export function analyzeMescalJson(contractObj: Record<string, any>): {
 
   const rootActions = Array.isArray(contractObj?.actions) ? contractObj.actions : []
   inspectActionList(rootActions, 'MAIN')
-
-  if (hasMultiSig) {
-    warnings.push({
-      severity: 'warning',
-      code: 'TAPSCRIPT_MULTISIG_P2SH_REQUIRED',
-      messageTr:
-        'OP_CHECKMULTISIG (çoklu imza) KristaTech Core v1.6.0.0 BIP-342 Tapscript kuralları gereği Taproot içinde devre dışıdır. Fonlama ve harcama için Legacy P2SH adresini kullanın.',
-      messageEn:
-        'OP_CHECKMULTISIG is disabled inside Tapscript (BIP-342) on KristaTech Core v1.6.0.0. Fund and spend this contract using its Legacy P2SH address instead of Taproot (P2TR).'
-    })
-  }
 
   if (warnings.length === 0) {
     warnings.push({
@@ -1591,10 +1697,88 @@ export function compileScriptToTaproot(
   }
 }
 
+function compileAstRoot(
+  root: any,
+  target: MescalCompileTarget
+):
+  | {
+      ok: true
+      contractName: string
+      scriptBuf: Buffer
+      opcodeCount: number
+      normalizedContract: Record<string, any>
+    }
+  | { ok: false; error: string } {
+  const outParts: Buffer[] = []
+  let contractName = 'MescalContract'
+  let normalizedContract: Record<string, any> = root
+  const stepsRef = { count: 0 }
+
+  if (root.type === 'contract' && Array.isArray(root.actions)) {
+    if (typeof root.name === 'string' && root.name.trim()) {
+      contractName = root.name.trim().slice(0, 128)
+    }
+    const res = compileActionNode(root, root, outParts, 0, false, target, stepsRef)
+    if (!res.ok) return { ok: false, error: res.error || 'Compilation error' }
+  } else if (root.contract && typeof root.contract === 'object' && !Array.isArray(root.contract)) {
+    if (Array.isArray(root.contract.actions)) {
+      if (typeof root.contract.name === 'string' && root.contract.name.trim()) {
+        contractName = root.contract.name.trim().slice(0, 128)
+      } else if (typeof root.name === 'string' && root.name.trim()) {
+        contractName = root.name.trim().slice(0, 128)
+      }
+      const targetContract = { ...root.contract, type: 'contract', name: contractName }
+      const res = compileActionNode(targetContract, root, outParts, 0, false, target, stepsRef)
+      if (!res.ok) return { ok: false, error: res.error || 'Compilation error' }
+      normalizedContract = targetContract
+    } else {
+      const keys = Object.keys(root.contract).filter(isSafeObjectKey)
+      if (keys.length === 0) {
+        return { ok: false, error: "No contracts defined in 'contract' section" }
+      }
+      let targetName = keys[0]!
+      if (
+        typeof root.active_contract === 'string' &&
+        isSafeObjectKey(root.active_contract) &&
+        Object.prototype.hasOwnProperty.call(root.contract, root.active_contract)
+      ) {
+        targetName = root.active_contract
+      }
+      contractName = targetName.slice(0, 128)
+      const targetContract = { ...root.contract[targetName], type: 'contract', name: contractName }
+      const res = compileActionNode(targetContract, root, outParts, 0, false, target, stepsRef)
+      if (!res.ok) return { ok: false, error: res.error || 'Compilation error' }
+      normalizedContract = targetContract
+    }
+  } else {
+    return { ok: false, error: "JSON must have 'type': 'contract' or a 'contract' section" }
+  }
+
+  const scriptBuf = Buffer.concat(outParts)
+  if (scriptBuf.length > 10000) {
+    return {
+      ok: false,
+      error: `Compiled script exceeds maximum 10,000 byte limit (${scriptBuf.length} bytes)`
+    }
+  }
+
+  const chunks = parseScriptChunks(scriptBuf) || []
+  const opcodeCount = chunks.filter(c => !c.data && c.opcode > OPCODES.OP_16).length
+  if (opcodeCount > 201) {
+    return {
+      ok: false,
+      error: `Compiled script exceeds 201 non-push opcode limit (${opcodeCount} opcodes)`
+    }
+  }
+
+  return { ok: true, contractName, scriptBuf, opcodeCount, normalizedContract }
+}
+
 export function compileMescal(
   input: string | Record<string, any>,
   network: NetworkType = 'testnet',
-  internalPubkeyHex: string = DEFAULT_TAPROOT_INTERNAL_KEY
+  internalPubkeyHex: string = DEFAULT_TAPROOT_INTERNAL_KEY,
+  targetOverride?: MescalCompileTarget
 ): MescalCompileResult {
   let root: any
   if (typeof input === 'string') {
@@ -1627,78 +1811,52 @@ export function compileMescal(
     return makeCompileError('MESCAL input must be a JSON object')
   }
 
-  const outParts: Buffer[] = []
-  let contractName = 'MescalContract'
-  let normalizedContract: Record<string, any> = root
-
-  if (root.type === 'contract' && Array.isArray(root.actions)) {
-    if (typeof root.name === 'string' && root.name.trim()) {
-      contractName = root.name.trim().slice(0, 128)
+  let explicitTarget: MescalCompileTarget | undefined
+  if (root.target !== undefined) {
+    if (root.target !== 'legacy' && root.target !== 'tapscript') {
+      return makeCompileError("MESCAL 'target' field must be 'legacy' or 'tapscript'")
     }
-    const res = compileActionNode(root, root, outParts, 0)
-    if (!res.ok) return makeCompileError(res.error || 'Compilation error')
-  } else if (root.contract && typeof root.contract === 'object' && !Array.isArray(root.contract)) {
-    if (Array.isArray(root.contract.actions)) {
-      if (typeof root.contract.name === 'string' && root.contract.name.trim()) {
-        contractName = root.contract.name.trim().slice(0, 128)
-      } else if (typeof root.name === 'string' && root.name.trim()) {
-        contractName = root.name.trim().slice(0, 128)
-      }
-      const targetContract = { ...root.contract, type: 'contract', name: contractName }
-      const res = compileActionNode(targetContract, root, outParts, 0)
-      if (!res.ok) return makeCompileError(res.error || 'Compilation error')
-      normalizedContract = targetContract
-    } else {
-      const keys = Object.keys(root.contract).filter(isSafeObjectKey)
-      if (keys.length === 0) {
-        return makeCompileError("No contracts defined in 'contract' section")
-      }
-      let targetName = keys[0]!
-      if (
-        typeof root.active_contract === 'string' &&
-        isSafeObjectKey(root.active_contract) &&
-        Object.prototype.hasOwnProperty.call(root.contract, root.active_contract)
-      ) {
-        targetName = root.active_contract
-      }
-      contractName = targetName.slice(0, 128)
-      const targetContract = { ...root.contract[targetName], type: 'contract', name: contractName }
-      const res = compileActionNode(targetContract, root, outParts, 0)
-      if (!res.ok) return makeCompileError(res.error || 'Compilation error')
-      normalizedContract = targetContract
+    explicitTarget = root.target
+    if (explicitTarget === 'legacy' && targetOverride === 'tapscript') {
+      return makeCompileError("MESCAL contract specifies target 'legacy', which is incompatible with Tapscript compilation")
     }
-  } else {
-    return makeCompileError("JSON must have 'type': 'contract' or a 'contract' section")
   }
 
-  const scriptBuf = Buffer.concat(outParts)
-  if (scriptBuf.length > 10000) {
-    return makeCompileError(`Compiled script exceeds maximum 10,000 byte limit (${scriptBuf.length} bytes)`)
+  const effectiveTarget: MescalCompileTarget =
+    explicitTarget === 'tapscript' ? 'tapscript' : targetOverride ?? 'legacy'
+
+  const primary = compileAstRoot(root, effectiveTarget)
+  if (!primary.ok) {
+    return makeCompileError(primary.error)
   }
 
+  const { contractName, scriptBuf, opcodeCount } = primary
+  let normalizedContract = primary.normalizedContract
   const scriptHex = scriptBuf.toString('hex')
-  const chunks = parseScriptChunks(scriptBuf) || []
-  const opcodeCount = chunks.filter(c => !c.data && c.opcode > OPCODES.OP_16).length
-  if (opcodeCount > 201) {
-    return makeCompileError(`Compiled script exceeds 201 non-push opcode limit (${opcodeCount} opcodes)`)
-  }
+  const sigOpCount = computeAccurateSigOpCount(scriptBuf)
 
   // Decompile back to get normalized inline contract representation if symbol-table was used
   const decompiled = decompileMescal(scriptHex)
   if (decompiled.valid && decompiled.contract) {
     const acts = decompiled.contract.actions
+    const resolvedTarget =
+      explicitTarget ??
+      (decompiled.contract.target === 'tapscript' ? 'tapscript' : undefined)
     normalizedContract = {
       type: 'contract',
       name: contractName,
+      ...(resolvedTarget ? { target: resolvedTarget } : {}),
       active_contract: contractName,
       actions: acts,
       contract: {
         type: 'contract',
         name: contractName,
+        ...(resolvedTarget ? { target: resolvedTarget } : {}),
         actions: acts,
         [contractName]: {
           type: 'contract',
           name: contractName,
+          ...(resolvedTarget ? { target: resolvedTarget } : {}),
           actions: acts
         }
       }
@@ -1706,27 +1864,74 @@ export function compileMescal(
   }
 
   const { summary, warnings } = analyzeMescalJson(normalizedContract)
-  const taproot = compileScriptToTaproot(scriptBuf, internalPubkeyHex, network)
 
+  let taproot: TaprootOutput
+  if (explicitTarget === 'legacy') {
+    taproot = compileScriptToTaproot(scriptBuf, internalPubkeyHex, network)
+    taproot.spendable = false
+    taproot.unsupportedReason =
+      "MESCAL contract specifies target 'legacy', which is incompatible with Tapscript compilation"
+  } else if (effectiveTarget === 'tapscript') {
+    taproot = compileScriptToTaproot(scriptBuf, internalPubkeyHex, network)
+  } else {
+    // Mirror compilemescaltotaproot: compile the same AST with TAPSCRIPT so multi-signature uses OP_CHECKSIGADD
+    const tapCompiled = compileAstRoot(root, 'tapscript')
+    if (tapCompiled.ok) {
+      taproot = compileScriptToTaproot(tapCompiled.scriptBuf, internalPubkeyHex, network)
+    } else {
+      taproot = compileScriptToTaproot(scriptBuf, internalPubkeyHex, network)
+      taproot.spendable = false
+      taproot.unsupportedReason = tapCompiled.error
+    }
+  }
+
+  const tapLeafLen = Buffer.from(taproot.leafScript || '', 'hex').length
   const finalWarnings = [...warnings]
-  if (scriptBuf.length > MAX_SCRIPT_ELEMENT_SIZE) {
+  const dropAuditPassed = () => {
     const passedIdx = finalWarnings.findIndex(w => w.code === 'AUDIT_PASSED')
     if (passedIdx !== -1) finalWarnings.splice(passedIdx, 1)
+  }
+
+  if (explicitTarget === 'legacy') {
+    dropAuditPassed()
+    finalWarnings.push({
+      severity: 'warning',
+      code: 'TAPSCRIPT_LEGACY_TARGET_P2SH_REQUIRED',
+      messageTr:
+        'Kontrat açıkça "target": "legacy" belirttiği için Taproot (compilemescaltotaproot) yerine Legacy P2SH adresi üzerinden harcanmalıdır.',
+      messageEn:
+        'Contract explicitly specifies "target": "legacy", which is incompatible with Tapscript (compilemescaltotaproot). Fund and spend using Legacy P2SH.'
+    })
+  } else if (tapLeafLen > MAX_SCRIPT_ELEMENT_SIZE) {
+    dropAuditPassed()
     finalWarnings.push({
       severity: 'critical',
       code: 'TAPSCRIPT_MAX_ELEMENT_SIZE',
-      messageTr: `Derlenen betik ${scriptBuf.length} bayt uzunluğunda ve Taproot tanık sınırını (520 bayt / MAX_SCRIPT_ELEMENT_SIZE) aşıyor. compilemescaltotaproot bu betiği reddeder; Legacy P2SH adresini kullanın veya betiği sadeleştirin.`,
-      messageEn: `Compiled script is ${scriptBuf.length} bytes, exceeding the 520-byte Taproot leaf limit (MAX_SCRIPT_ELEMENT_SIZE). compilemescaltotaproot rejects scripts over 520 bytes; use the Legacy P2SH address or simplify the script.`
+      messageTr: `Derlenen Tapscript yaprağı ${tapLeafLen} bayt uzunluğunda ve Taproot tanık sınırını (520 bayt / MAX_SCRIPT_ELEMENT_SIZE) aşıyor. compilemescaltotaproot bu betiği reddeder; Legacy P2SH adresini kullanın veya betiği sadeleştirin.`,
+      messageEn: `Compiled Tapscript leaf is ${tapLeafLen} bytes, exceeding the 520-byte Taproot leaf limit (MAX_SCRIPT_ELEMENT_SIZE). compilemescaltotaproot rejects scripts over 520 bytes; use the Legacy P2SH address or simplify the script.`
+    })
+  }
+
+  if (scriptBuf.length > MAX_STANDARD_BARE_MESCAL_SIZE || sigOpCount > MAX_STANDARD_BARE_MESCAL_SIGOPS) {
+    dropAuditPassed()
+    finalWarnings.push({
+      severity: 'warning',
+      code: 'BARE_MESCAL_POLICY_LIMIT',
+      messageTr: `Çıplak MESCAL çıktısı (${scriptBuf.length} B / ${sigOpCount} sigop) Core v2.3.0.0 standart mempool sınırını (${MAX_STANDARD_BARE_MESCAL_SIZE} B / ${MAX_STANDARD_BARE_MESCAL_SIGOPS} sigop) aşıyor. Yayın için P2TR veya P2SH sarmalayıcı adres kullanın.`,
+      messageEn: `Bare MESCAL output (${scriptBuf.length} B / ${sigOpCount} sigops) exceeds Core v2.3.0.0 standard relay limits (${MAX_STANDARD_BARE_MESCAL_SIZE} B / ${MAX_STANDARD_BARE_MESCAL_SIGOPS} sigops). Use P2TR or P2SH wrapping instead of bare scriptPubKey.`
     })
   }
 
   return {
     valid: true,
     contractName,
+    target: effectiveTarget,
     scriptHex,
     asm: scriptToAsm(scriptHex),
+    taprootAsm: scriptToAsm(taproot.leafScript || scriptHex),
     byteSize: scriptBuf.length,
     opcodeCount,
+    sigOpCount,
     recommendedAddressType: taproot.spendable ? 'taproot' : 'p2sh',
     p2shAddress: computeP2shAddress(scriptBuf, network),
     taproot,
@@ -1742,10 +1947,13 @@ function makeCompileError(error: string): MescalCompileResult {
     valid: false,
     error,
     contractName: '',
+    target: 'legacy',
     scriptHex: '',
     asm: '',
+    taprootAsm: '',
     byteSize: 0,
     opcodeCount: 0,
+    sigOpCount: 0,
     recommendedAddressType: 'p2sh',
     p2shAddress: '',
     taproot: {
@@ -1800,6 +2008,14 @@ function isPubkeyChunk(chunk: ScriptChunk): boolean {
   return false
 }
 
+function isXOnlyPubkeyChunk(chunk: ScriptChunk): boolean {
+  return Boolean(chunk.data && chunk.data.length === 32 && isValidXOnlyPubkeyHex(chunk.data.toString('hex')))
+}
+
+function isAnyPubkeyChunk(chunk: ScriptChunk): boolean {
+  return isPubkeyChunk(chunk) || isXOnlyPubkeyChunk(chunk)
+}
+
 function chunkToBigInt(chunk: ScriptChunk): bigint {
   const op = chunk.opcode
   if (op === OPCODES.OP_0) return 0n
@@ -1816,7 +2032,8 @@ function decompileRange(
   endIdx: number,
   outActions: any[],
   stopOnIfElseEndif: boolean,
-  depth: number
+  depth: number,
+  stateRef: { usedTapscript: boolean }
 ): { ok: boolean; error?: string } {
   if (depth > 32) {
     return { ok: false, error: 'Maximum recursion depth (32) exceeded during decompilation' }
@@ -2048,12 +2265,62 @@ function decompileRange(
       continue
     }
 
-    // 3. check-signature-verification: <33 or 65 bytes> OP_CHECKSIG (0xac) or OP_CHECKSIGVERIFY (0xad)
+    // 3a. Tapscript multi-signature: <pk_0> OP_CHECKSIG (<pk_i> OP_CHECKSIGADD)* <m> OP_NUMEQUAL
+    // Must run BEFORE single check-signature-verification (<pk> OP_CHECKSIG).
+    if (
+      i + 3 < endIdx &&
+      isAnyPubkeyChunk(chunks[i]!) &&
+      chunks[i + 1]!.opcode === OPCODES.OP_CHECKSIG
+    ) {
+      const pks: string[] = [chunks[i]!.data!.toString('hex')]
+      let tempPos = i + 2
+      while (
+        pks.length < 20 &&
+        tempPos + 1 < endIdx &&
+        isAnyPubkeyChunk(chunks[tempPos]!) &&
+        chunks[tempPos + 1]!.opcode === OPCODES.OP_CHECKSIGADD
+      ) {
+        pks.push(chunks[tempPos]!.data!.toString('hex'))
+        tempPos += 2
+      }
+      if (
+        tempPos + 1 < endIdx &&
+        isScriptNumChunk(chunks[tempPos]!) &&
+        chunks[tempPos + 1]!.opcode === OPCODES.OP_NUMEQUAL
+      ) {
+        const mBig = chunkToBigInt(chunks[tempPos]!)
+        const m = Number(mBig)
+        const n = pks.length
+        if (mBig >= 1n && m <= n && n <= 20) {
+          stateRef.usedTapscript = true
+          outActions.push({
+            name: 'multi-signature',
+            type: 'basic',
+            role: 'multi-signature',
+            m,
+            n,
+            pubkeys: pks,
+            inputs: [
+              { name: 'm', type: 'int', value: m },
+              { name: 'Signatures', type: 'array', value: pks },
+              { name: 'n', type: 'int', value: n }
+            ]
+          })
+          posRef.idx = tempPos + 2
+          continue
+        }
+      }
+    }
+
+    // 3b. check-signature-verification: <32B x-only, 33B compressed, or 65B uncompressed> OP_CHECKSIG or OP_CHECKSIGVERIFY
     if (
       i + 1 < endIdx &&
-      isPubkeyChunk(chunks[i]!) &&
+      isAnyPubkeyChunk(chunks[i]!) &&
       (chunks[i + 1]!.opcode === OPCODES.OP_CHECKSIG || chunks[i + 1]!.opcode === OPCODES.OP_CHECKSIGVERIFY)
     ) {
+      if (isXOnlyPubkeyChunk(chunks[i]!)) {
+        stateRef.usedTapscript = true
+      }
       const pk = chunks[i]!.data!.toString('hex')
       const isVerify = chunks[i + 1]!.opcode === OPCODES.OP_CHECKSIGVERIFY
       const actionObj: Record<string, any> = {
@@ -2173,13 +2440,13 @@ function decompileRange(
 
       posRef.idx++ // skip OP_IF
       const trueBranch: any[] = []
-      const resTrue = decompileRange(chunks, posRef, endIdx, trueBranch, true, depth + 1)
+      const resTrue = decompileRange(chunks, posRef, endIdx, trueBranch, true, depth + 1, stateRef)
       if (!resTrue.ok) return resTrue
 
       const falseBranch: any[] = []
       if (posRef.idx < endIdx && chunks[posRef.idx]!.opcode === OPCODES.OP_ELSE) {
         posRef.idx++ // skip OP_ELSE
-        const resFalse = decompileRange(chunks, posRef, endIdx, falseBranch, true, depth + 1)
+        const resFalse = decompileRange(chunks, posRef, endIdx, falseBranch, true, depth + 1, stateRef)
         if (!resFalse.ok) return resFalse
         if (posRef.idx < endIdx && chunks[posRef.idx]!.opcode === OPCODES.OP_ELSE) {
           return { ok: false, error: 'Duplicate OP_ELSE in MESCAL contract' }
@@ -2280,6 +2547,7 @@ function decompileRange(
 export interface MescalDecompileResult {
   valid: boolean
   error?: string
+  target?: MescalCompileTarget
   scriptHex: string
   asm: string
   byteSize: number
@@ -2324,7 +2592,8 @@ export function decompileMescal(scriptHex: string): MescalDecompileResult {
 
   const actions: any[] = []
   const posRef = { idx: 0 }
-  const res = decompileRange(chunks, posRef, chunks.length, actions, false, 0)
+  const stateRef = { usedTapscript: false }
+  const res = decompileRange(chunks, posRef, chunks.length, actions, false, 0, stateRef)
   if (!res.ok) {
     return {
       valid: false,
@@ -2335,13 +2604,16 @@ export function decompileMescal(scriptHex: string): MescalDecompileResult {
     }
   }
 
-  const contract = {
+  const target: MescalCompileTarget = stateRef.usedTapscript ? 'tapscript' : 'legacy'
+  const contract: Record<string, any> = {
     type: 'contract',
     name: 'DecompiledContract',
+    ...(stateRef.usedTapscript ? { target: 'tapscript' } : {}),
     actions,
     contract: {
       type: 'contract',
       name: 'DecompiledContract',
+      ...(stateRef.usedTapscript ? { target: 'tapscript' } : {}),
       actions
     }
   }
@@ -2349,6 +2621,7 @@ export function decompileMescal(scriptHex: string): MescalDecompileResult {
 
   return {
     valid: true,
+    target,
     scriptHex: cleaned,
     asm: scriptToAsm(cleaned),
     byteSize: buf.length,
@@ -2777,8 +3050,13 @@ export function addressToScriptPubKey(address: string): Buffer | null {
   if (!trimmed) return null
 
   const bech = decodeBech32mAddress(trimmed)
-  if (bech && bech.witnessVersion === 1 && bech.program.length === 32) {
-    return Buffer.concat([Buffer.from([OPCODES.OP_1, 0x20]), bech.program])
+  if (bech) {
+    if (bech.witnessVersion === 0 && (bech.program.length === 20 || bech.program.length === 32)) {
+      return Buffer.concat([Buffer.from([OPCODES.OP_0, bech.program.length]), bech.program])
+    }
+    if (bech.witnessVersion === 1 && bech.program.length === 32) {
+      return Buffer.concat([Buffer.from([OPCODES.OP_1, 0x20]), bech.program])
+    }
   }
 
   const b58 = base58CheckDecode(trimmed)
@@ -2812,6 +3090,7 @@ function serializeSingleInputTx(params: {
   outputValueSats: bigint
   outputScriptPubKey: Buffer
   lockTime: number
+  witnessItems?: Buffer[]
 }): Buffer {
   const ver = Buffer.alloc(4)
   ver.writeInt32LE(1, 0)
@@ -2830,20 +3109,49 @@ function serializeSingleInputTx(params: {
   const lockBuf = Buffer.alloc(4)
   lockBuf.writeUInt32LE(safeLockTime >>> 0, 0)
 
-  return Buffer.concat([
-    ver,
+  const hasWitness = Boolean(params.witnessItems && params.witnessItems.length > 0)
+  const effectiveScriptSig = hasWitness ? Buffer.alloc(0) : params.scriptSigBuf
+
+  const chunks: Buffer[] = [ver]
+  if (hasWitness) {
+    chunks.push(Buffer.from([0x00, 0x01])) // BIP-144 SegWit marker=0x00, flag=0x01
+  }
+  chunks.push(
     Buffer.from([0x01]), // 1 input
     prevHashLE,
     prevVout,
-    encodeCompactSize(params.scriptSigBuf.length),
-    params.scriptSigBuf,
+    encodeCompactSize(effectiveScriptSig.length),
+    effectiveScriptSig,
     seqBuf,
     Buffer.from([0x01]), // 1 output
     valBuf,
     encodeCompactSize(params.outputScriptPubKey.length),
-    params.outputScriptPubKey,
-    lockBuf
-  ])
+    params.outputScriptPubKey
+  )
+  if (hasWitness && params.witnessItems) {
+    chunks.push(encodeCompactSize(params.witnessItems.length))
+    for (const wItem of params.witnessItems) {
+      chunks.push(encodeCompactSize(wItem.length), wItem)
+    }
+  }
+  chunks.push(lockBuf)
+
+  return Buffer.concat(chunks)
+}
+
+export function serializeSingleInputWitnessTx(params: {
+  txid: string
+  vout: number
+  sequence: number
+  outputValueSats: bigint
+  outputScriptPubKey: Buffer
+  witnessItems: Buffer[]
+  lockTime: number
+}): Buffer {
+  return serializeSingleInputTx({
+    ...params,
+    scriptSigBuf: Buffer.alloc(0)
+  })
 }
 
 export interface TaprootSighashInput {
@@ -2890,15 +3198,17 @@ export function computeTaprootSighash(params: {
     throw new Error(`Taproot sighash inputIndex ${inputIndex} out of bounds`)
   }
 
-  const nHashType = hashType & 0xff
-  const sighashType = nHashType === 0 ? 0x01 : nHashType
+  const sighashType = hashType & 0xff
   const baseType = sighashType & ~0x80
-  if ((sighashType & ~(0x03 | 0x80)) !== 0 || (baseType !== 0x01 && baseType !== 0x02 && baseType !== 0x03)) {
+  if (
+    sighashType !== 0x00 &&
+    ((sighashType & ~(0x03 | 0x80)) !== 0 || (baseType !== 0x01 && baseType !== 0x02 && baseType !== 0x03))
+  ) {
     throw new Error(`Invalid BIP-341 sighash type: 0x${sighashType.toString(16)}`)
   }
 
   const anyoneCanPay = (sighashType & 0x80) !== 0
-  const outputType = sighashType & 0x1f
+  const outputType = sighashType === 0x00 ? 0x01 : sighashType & 0x1f
 
   const parts: Buffer[] = [Buffer.from([0x00, sighashType])]
 
@@ -3018,6 +3328,7 @@ export function buildAndSignUnlockTransaction(params: {
   network?: NetworkType
   privateKeyWifOrHex?: string
   privateKeyWif?: string
+  signatureScheme?: 'ecdsa' | 'schnorr'
 }): {
   unlockData: ReturnType<typeof buildUnlockScriptSig>
   sighashHex: string
@@ -3027,6 +3338,8 @@ export function buildAndSignUnlockTransaction(params: {
   unsignedRawTxHex: string
   signedRawTxHex: string
   computedTxid: string
+  computedWtxid: string
+  isSegWitWitness: boolean
   sigVersion: 'SIGVERSION_TAPSCRIPT' | 'SIGVERSION_BASE'
   inputAmountSats: string
   outputAmountSats: string
@@ -3092,9 +3405,10 @@ export function buildAndSignUnlockTransaction(params: {
     ])
   }
 
+  const useSchnorr = isTaprootSpend && params.signatureScheme === 'schnorr'
   let sighashBuf: Buffer
   if (isTaprootSpend) {
-    // BIP-341 Tapscript sighash (Core UPGRADE_HARDENING_V3/V4 SCRIPT_VERIFY_TAPROOT_BIP341)
+    // BIP-341 Tapscript sighash (Core v2.3.0.0 SIGVERSION_TAPSCRIPT / Native SegWit Witness)
     sighashBuf = computeTaprootSighash({
       version: 1,
       lockTime: safeLockTime,
@@ -3114,7 +3428,7 @@ export function buildAndSignUnlockTransaction(params: {
         }
       ],
       inputIndex: 0,
-      hashType: 0x01,
+      hashType: useSchnorr ? 0x00 : 0x01,
       leafScript: scriptCodeBuf
     })
   } else {
@@ -3145,11 +3459,17 @@ export function buildAndSignUnlockTransaction(params: {
     if (decodedKey.valid) {
       const privBytes = Buffer.from(decodedKey.privateKeyHex, 'hex')
       try {
-        const sigObj = secp256k1.sign(sighashBuf, privBytes, { lowS: true })
-        const derBytes = sigObj.toDERRawBytes()
-        const sigWithHashType = Buffer.concat([Buffer.from(derBytes), Buffer.from([0x01])])
-        signatureHex = sigWithHashType.toString('hex')
-        signerPubkey = decodedKey.publicKeyCompressed
+        if (useSchnorr) {
+          const schnorrSig = schnorr.sign(sighashBuf, privBytes)
+          signatureHex = Buffer.from(schnorrSig).toString('hex')
+          signerPubkey = decodedKey.publicKeyCompressed.slice(2)
+        } else {
+          const sigObj = secp256k1.sign(sighashBuf, privBytes, { lowS: true })
+          const derBytes = sigObj.toDERRawBytes()
+          const sigWithHashType = Buffer.concat([Buffer.from(derBytes), Buffer.from([0x01])])
+          signatureHex = sigWithHashType.toString('hex')
+          signerPubkey = decodedKey.publicKeyCompressed
+        }
 
         // Inject computed signature into stackItems
         const sigIdx = effectiveItems.findIndex(i => i.type === 'signature')
@@ -3189,17 +3509,41 @@ export function buildAndSignUnlockTransaction(params: {
     lockTime: safeLockTime
   })
 
-  const signedRawTxBuf = serializeSingleInputTx({
-    txid: cleanTxid,
-    vout: params.vout,
-    sequence: effectiveSequence,
-    scriptSigBuf: Buffer.from(unlockData.scriptSigHex, 'hex'),
-    outputValueSats,
-    outputScriptPubKey: outScriptPubKey,
-    lockTime: safeLockTime
-  })
+  let signedRawTxBuf: Buffer
+  let computedTxid: string
+  let computedWtxid: string
+  let isSegWitWitness = false
 
-  const computedTxid = hash256(signedRawTxBuf).reverse().toString('hex')
+  if (isTaprootSpend) {
+    const witnessBuffers = unlockData.witnessItemsHex.map(h =>
+      h ? Buffer.from(h, 'hex') : Buffer.alloc(0)
+    )
+    signedRawTxBuf = serializeSingleInputWitnessTx({
+      txid: cleanTxid,
+      vout: params.vout,
+      sequence: effectiveSequence,
+      outputValueSats,
+      outputScriptPubKey: outScriptPubKey,
+      witnessItems: witnessBuffers,
+      lockTime: safeLockTime
+    })
+    // BIP-141: SegWit txid commits only to non-witness fields (scriptSig is empty); wtxid includes marker/flag/witness.
+    computedTxid = hash256(unsignedRawTxBuf).reverse().toString('hex')
+    computedWtxid = hash256(signedRawTxBuf).reverse().toString('hex')
+    isSegWitWitness = true
+  } else {
+    signedRawTxBuf = serializeSingleInputTx({
+      txid: cleanTxid,
+      vout: params.vout,
+      sequence: effectiveSequence,
+      scriptSigBuf: Buffer.from(unlockData.scriptSigHex, 'hex'),
+      outputValueSats,
+      outputScriptPubKey: outScriptPubKey,
+      lockTime: safeLockTime
+    })
+    computedTxid = hash256(signedRawTxBuf).reverse().toString('hex')
+    computedWtxid = computedTxid
+  }
 
   return {
     unlockData,
@@ -3210,6 +3554,8 @@ export function buildAndSignUnlockTransaction(params: {
     unsignedRawTxHex: unsignedRawTxBuf.toString('hex'),
     signedRawTxHex: signedRawTxBuf.toString('hex'),
     computedTxid,
+    computedWtxid,
+    isSegWitWitness,
     sigVersion: isTaprootSpend ? 'SIGVERSION_TAPSCRIPT' : 'SIGVERSION_BASE',
     inputAmountSats: spentAmountSats.toString(),
     outputAmountSats: outputValueSats.toString(),

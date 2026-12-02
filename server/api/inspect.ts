@@ -1,4 +1,5 @@
 import {
+  compileMescal,
   decompileMescal,
   computeP2shAddress,
   compileScriptToTaproot,
@@ -7,6 +8,16 @@ import {
 } from '../utils/mescal'
 import { callRpcSafe, getNodeTelemetry, type NetworkType } from '../utils/rpc'
 import { getTrackedContracts } from '../utils/store'
+
+function deriveInspectTaproot(decompiled: ReturnType<typeof decompileMescal>, scriptBuf: Buffer, network: NetworkType) {
+  if (decompiled.valid && decompiled.contract) {
+    const compiled = compileMescal(decompiled.contract, network, DEFAULT_TAPROOT_INTERNAL_KEY)
+    if (compiled.valid) {
+      return compiled.taproot
+    }
+  }
+  return compileScriptToTaproot(scriptBuf, DEFAULT_TAPROOT_INTERNAL_KEY, network)
+}
 
 export default defineEventHandler(async event => {
   const body = event.method === 'POST' ? await readBody(event) : getQuery(event)
@@ -88,7 +99,7 @@ export default defineEventHandler(async event => {
             notes: matchedTracked?.notes || '',
             decompiled,
             p2shAddress: computeP2shAddress(scriptBuf, network),
-            taproot: compileScriptToTaproot(scriptBuf, DEFAULT_TAPROOT_INTERNAL_KEY, network),
+            taproot: deriveInspectTaproot(decompiled, scriptBuf, network),
             lockStatus: evaluateLockStatus(decompiled.summary, currentBlockHeight, currentUnixTime)
           }
         }
@@ -137,7 +148,7 @@ export default defineEventHandler(async event => {
         notes: 'Doğrudan CScript Hex üzerinden çözümlendi',
         decompiled,
         p2shAddress: computeP2shAddress(scriptBuf, network),
-        taproot: compileScriptToTaproot(scriptBuf, DEFAULT_TAPROOT_INTERNAL_KEY, network),
+        taproot: deriveInspectTaproot(decompiled, scriptBuf, network),
         lockStatus: evaluateLockStatus(decompiled.summary, currentBlockHeight, currentUnixTime)
       }
     }

@@ -112,10 +112,10 @@ export const MESCAL_TEMPLATES: MescalTemplateItem[] = [
     descEn: 'Allows instant spending with Cold+Hot keys (2-of-2), or delayed spending with Hot key alone after a cooldown.',
     problemTr: 'Günlük kullanılan sıcak cüzdan çalınırsa saldırgan tüm fonları saniyeler içinde boşaltabilir.',
     problemEn: 'If a daily hot wallet key is compromised, an attacker can drain all funds immediately.',
-    solutionTr: 'IF koşulu 2-of-2 (Sıcak + Soğuk) imza ile anında çekimi doğrular (OP_1). ELSE dalında tek sıcak anahtar 7 gün beklemek zorundadır; BIP-342 uyarınca P2SH adres kullanılmalıdır.',
-    solutionEn: 'IF condition verifies 2-of-2 (Hot+Cold) signatures for instant spending (OP_1). ELSE branch enforces a time-lock for the Hot key alone; requires P2SH under BIP-342.',
-    unlockGuideTr: 'Anında çekim (2/2, P2SH): OP_0 <Hot_Sig> <Cold_Sig>. Gecikmeli sıcak çekim: <Hot_Sig> OP_0 OP_0 OP_0 (ve nLockTime >= Kilit).',
-    unlockGuideEn: 'Instant spend (2/2, P2SH): OP_0 <Hot_Sig> <Cold_Sig>. Delayed hot spend: <Hot_Sig> OP_0 OP_0 OP_0 (with nLockTime >= Lock).',
+    solutionTr: 'IF koşulu 2-of-2 (Sıcak + Soğuk) imza ile anında çekimi doğrular (OP_1). ELSE dalında tek sıcak anahtar 7 gün beklemek zorundadır; KristaTech Core v2.3.0.0 multi-signature kuralını Taproot (P2TR) için otomatik OP_CHECKSIGADD zincirine (<=520B) ve P2SH için OP_CHECKMULTISIG’e derler.',
+    solutionEn: 'IF condition verifies 2-of-2 (Hot+Cold) signatures for instant spending (OP_1). ELSE branch enforces a time-lock for the Hot key alone; KristaTech Core v2.3.0.0 compiles multi-signature automatically to BIP-342 OP_CHECKSIGADD for Taproot (P2TR, <=520B) and OP_CHECKMULTISIG for P2SH.',
+    unlockGuideTr: 'Anında çekim (Taproot P2TR / OP_CHECKSIGADD): <Cold_Sig> <Hot_Sig> | (Legacy P2SH): OP_0 <Hot_Sig> <Cold_Sig>. Gecikmeli sıcak çekim: <Hot_Sig> (IF=FALSE) + nLockTime >= Kilit.',
+    unlockGuideEn: 'Instant spend (Taproot P2TR / OP_CHECKSIGADD): <Cold_Sig> <Hot_Sig> | (Legacy P2SH): OP_0 <Hot_Sig> <Cold_Sig>. Delayed hot spend: <Hot_Sig> (ELSE branch) with nLockTime >= Lock.',
     cscriptPattern: '2 <Hot_PK> <Cold_PK> 2 OP_CHECKMULTISIG OP_IF OP_1 OP_ELSE <Delay> OP_CLTV OP_DROP <Hot_PK> OP_CHECKSIG OP_ENDIF',
     parameters: [
       {
@@ -179,10 +179,10 @@ export const MESCAL_TEMPLATES: MescalTemplateItem[] = [
     descEn: 'Spend anytime with your primary key, or recover funds via 2-of-3 trusted guardians after a safety time-lock.',
     problemTr: 'Kullanıcı seed kelimelerini kaybederse fonlar sonsuza dek kaybolur; ancak vasilere anında harcama yetkisi vermek de risklidir.',
     problemEn: 'Losing a seed phrase permanently locks funds, yet granting guardians immediate spending power is risky.',
-    solutionTr: 'IF koşulu sahibinin imzasını (OP_CHECKSIG) doğrudan sınar ve geçerse OP_1 ile onaylar. ELSE dalı ise zaman kilidi sonrası 2-of-3 vasi imzası gerektirir (BIP-342 uyarınca P2SH adres kullanılmalıdır).',
-    solutionEn: 'IF condition evaluates the owner OP_CHECKSIG and yields OP_1 on match. ELSE branch requires a time-lock expiration plus 2-of-3 guardian signatures (requires P2SH under BIP-342).',
-    unlockGuideTr: 'Normal harcama: <Owner_Sig>. Vasi kurtarması (P2SH): OP_0 <G1_Sig> <G2_Sig> OP_0 (ve nLockTime >= Kurtarma Zamanı).',
-    unlockGuideEn: 'Owner spend: <Owner_Sig>. Guardian recovery (P2SH): OP_0 <G1_Sig> <G2_Sig> OP_0 (with nLockTime >= Recovery Time).',
+    solutionTr: 'IF koşulu sahibinin imzasını (OP_CHECKSIG) doğrudan sınar ve geçerse OP_1 ile onaylar. ELSE dalı ise zaman kilidi sonrası 2-of-3 vasi imzası gerektirir; Core v2.3.0.0 çoklu imzayı Taproot (P2TR) için OP_CHECKSIGADD’e, P2SH için OP_CHECKMULTISIG’e derler.',
+    solutionEn: 'IF condition evaluates the owner OP_CHECKSIG and yields OP_1 on match. ELSE branch requires a time-lock expiration plus 2-of-3 guardian signatures; Core v2.3.0.0 compiles multisig to OP_CHECKSIGADD for Taproot (P2TR) and OP_CHECKMULTISIG for Legacy P2SH.',
+    unlockGuideTr: 'Normal harcama: <Owner_Sig>. Vasi kurtarması: Taproot’ta (OP_CHECKSIGADD) <G3_empty_or_Sig> <G2_Sig> <G1_Sig> <Owner_empty>; P2SH’ta OP_0 <G1_Sig> <G2_Sig> OP_0 (nLockTime >= Kurtarma Zamanı).',
+    unlockGuideEn: 'Owner spend: <Owner_Sig>. Guardian recovery: on Taproot (OP_CHECKSIGADD) reverse witness slots + empty Owner slot; on P2SH OP_0 <G1_Sig> <G2_Sig> OP_0 (with nLockTime >= Recovery Time).',
     cscriptPattern: '<Owner_PK> OP_CHECKSIG OP_IF OP_1 OP_ELSE <LockTime> OP_CLTV OP_DROP 2 <G1> <G2> <G3> 3 OP_CHECKMULTISIG OP_ENDIF',
     parameters: [
       {
@@ -317,10 +317,10 @@ export const MESCAL_TEMPLATES: MescalTemplateItem[] = [
     descEn: 'Requires both Desktop and Mobile/Hardware device signatures (2-of-2) to authorize any transaction.',
     problemTr: 'Tek bir cihazdaki zararlı yazılımın fonları tek başına transfer etmesini engellemek.',
     problemEn: 'Prevent malware on a single computer from stealing funds without secondary hardware/mobile approval.',
-    solutionTr: 'L-1 seviyesinde 2-of-2 OP_CHECKMULTISIG zorunluluğu getirir; sunucu tabanlı 2FA yerine matematiksel çift imza kullanılır.',
-    solutionEn: 'Enforces on-chain 2-of-2 OP_CHECKMULTISIG so both independent keys must sign every spend.',
-    unlockGuideTr: 'Yığına sırasıyla OP_0 <Device1_Sig> <Device2_Sig> eklenir.',
-    unlockGuideEn: 'Push OP_0 <Device1_Sig> <Device2_Sig> onto the scriptSig stack.',
+    solutionTr: 'L-1 seviyesinde 2-of-2 çoklu imza zorunluluğu getirir; Taproot (P2TR) derlemesinde BIP-342 OP_CHECKSIG / OP_CHECKSIGADD + 2 OP_NUMEQUAL, Legacy P2SH’ta OP_CHECKMULTISIG kullanılır.',
+    solutionEn: 'Enforces on-chain 2-of-2 multisig so both independent keys must sign every spend (BIP-342 OP_CHECKSIG / OP_CHECKSIGADD + 2 OP_NUMEQUAL in Taproot; OP_CHECKMULTISIG in Legacy P2SH).',
+    unlockGuideTr: 'Taproot (OP_CHECKSIGADD): <Device2_Sig> <Device1_Sig> (Native SegWit Witness). Legacy P2SH: OP_0 <Device1_Sig> <Device2_Sig>.',
+    unlockGuideEn: 'Taproot (OP_CHECKSIGADD): <Device2_Sig> <Device1_Sig> (Native SegWit Witness). Legacy P2SH: OP_0 <Device1_Sig> <Device2_Sig>.',
     cscriptPattern: '2 <Desktop_PK> <Mobile_PK> 2 OP_CHECKMULTISIG',
     parameters: [
       {
@@ -368,10 +368,10 @@ export const MESCAL_TEMPLATES: MescalTemplateItem[] = [
     descEn: 'Releases funds to developer with Investor+Dev approval, or refunds investor after deadline.',
     problemTr: 'Yatırımcılar fonu peşin verdiğinde projenin terk edilmesi riski; geliştiricinin ise ödeme alamama endişesi.',
     problemEn: 'Investors risk rug-pulls when paying upfront, while developers need guaranteed escrowed funds.',
-    solutionTr: 'IF koşulu Yatırımcı ve Geliştiricinin 2-of-2 onayını doğrular ve OP_1 üretir. ELSE dalı teslim tarihi geçerse yatırımcıya iade hakkı tanır (BIP-342 uyarınca P2SH adres kullanılmalıdır).',
-    solutionEn: 'IF condition verifies 2-of-2 (Dev+Investor) approval and yields OP_1. ELSE branch refunds the Investor after the deadline (requires P2SH under BIP-342).',
-    unlockGuideTr: 'Milestone onayı (P2SH): OP_0 <Dev_Sig> <Inv_Sig>. Yatırımcı iadesi: <Inv_Sig> OP_0 OP_0 OP_0 (nLockTime >= Deadline).',
-    unlockGuideEn: 'Milestone release (P2SH): OP_0 <Dev_Sig> <Inv_Sig>. Investor refund: <Inv_Sig> OP_0 OP_0 OP_0 (with nLockTime >= Deadline).',
+    solutionTr: 'IF koşulu Yatırımcı ve Geliştiricinin 2-of-2 onayını doğrular ve OP_1 üretir. ELSE dalı teslim tarihi geçerse yatırımcıya iade hakkı tanır; Core v2.3.0.0 Taproot (P2TR) için OP_CHECKSIGADD, P2SH için OP_CHECKMULTISIG derler.',
+    solutionEn: 'IF condition verifies 2-of-2 (Dev+Investor) approval and yields OP_1. ELSE branch refunds the Investor after the deadline; Core v2.3.0.0 compiles multisig to OP_CHECKSIGADD for Taproot (P2TR) and OP_CHECKMULTISIG for Legacy P2SH.',
+    unlockGuideTr: 'Milestone onayı (Taproot OP_CHECKSIGADD): <Inv_Sig> <Dev_Sig> | (Legacy P2SH): OP_0 <Dev_Sig> <Inv_Sig>. Yatırımcı iadesi: <Inv_Sig> + ELSE (nLockTime >= Deadline).',
+    unlockGuideEn: 'Milestone release (Taproot OP_CHECKSIGADD): <Inv_Sig> <Dev_Sig> | (Legacy P2SH): OP_0 <Dev_Sig> <Inv_Sig>. Investor refund: <Inv_Sig> via ELSE branch (nLockTime >= Deadline).',
     cscriptPattern: '2 <Dev_PK> <Inv_PK> 2 OP_CHECKMULTISIG OP_IF OP_1 OP_ELSE <Deadline> OP_CLTV OP_DROP <Inv_PK> OP_CHECKSIG OP_ENDIF',
     parameters: [
       {
@@ -567,10 +567,10 @@ export const MESCAL_TEMPLATES: MescalTemplateItem[] = [
     descEn: 'Mediator-free P2P trade escrow where both Buyer and Seller lock collateral and release via 2-of-2 mutual agreement.',
     problemTr: 'Üçüncü taraf hakeme komisyon ödemeden her iki tarafı da dürüst davranmaya zorlayan P2P ticaret.',
     problemEn: 'Enforcing honest P2P settlement without paying a third-party arbitrator.',
-    solutionTr: 'Her iki tarafın ortak 2-of-2 imzası olmadan hiçbir taraf teminatını geri alamaz; uzlaşma her iki tarafın da ekonomik çıkarınadır.',
-    solutionEn: 'Requires 2-of-2 signatures from Buyer and Seller to release the combined deposit.',
-    unlockGuideTr: 'Her iki tarafın imzası: OP_0 <Buyer_Sig> <Seller_Sig>.',
-    unlockGuideEn: 'Push OP_0 <Buyer_Sig> <Seller_Sig> to settle.',
+    solutionTr: 'Her iki tarafın ortak 2-of-2 imzası olmadan hiçbir taraf teminatını geri alamaz; Taproot (P2TR) için OP_CHECKSIGADD, Legacy P2SH için OP_CHECKMULTISIG kullanılır.',
+    solutionEn: 'Requires 2-of-2 signatures from Buyer and Seller to release the combined deposit (BIP-342 OP_CHECKSIGADD in Taproot; OP_CHECKMULTISIG in Legacy P2SH).',
+    unlockGuideTr: 'Taproot (OP_CHECKSIGADD): <Seller_Sig> <Buyer_Sig>. Legacy P2SH: OP_0 <Buyer_Sig> <Seller_Sig>.',
+    unlockGuideEn: 'Taproot (OP_CHECKSIGADD): <Seller_Sig> <Buyer_Sig>. Legacy P2SH: OP_0 <Buyer_Sig> <Seller_Sig>.',
     cscriptPattern: '2 <Buyer_PK> <Seller_PK> 2 OP_CHECKMULTISIG',
     parameters: [
       {
@@ -743,10 +743,10 @@ export const MESCAL_TEMPLATES: MescalTemplateItem[] = [
     descEn: '2-of-3 multisig among Buyer, Seller, and Notary; automatically refundable to Buyer alone if the deal expires.',
     problemTr: 'Konut ve araç satışlarında tapu devri sırasında paranın güvenli bloke edilmesi ve işlem iptalinde alıcıyı koruma.',
     problemEn: 'Securing purchase funds during title transfer with notary arbitration and automatic buyer refund on deal expiry.',
-    solutionTr: 'IF koşulu Alıcı, Satıcı ve Noterden herhangi ikisinin (2-of-3) imzasıyla OP_1 döndürür. ELSE dalı süre sonunda Alıcıya iade hakkı verir (BIP-342 uyarınca P2SH adres kullanılmalıdır).',
-    solutionEn: 'IF condition evaluates 2-of-3 (Buyer, Seller, Notary) and yields OP_1. ELSE branch refunds the Buyer after the closing deadline (requires P2SH under BIP-342).',
-    unlockGuideTr: 'Tapu devri onayı (P2SH): OP_0 <Sig1> <Sig2>. Süre sonu alıcı iadesi: <Buyer_Sig> OP_0 OP_0 OP_0 (nLockTime >= Son Tarih).',
-    unlockGuideEn: 'Closing settlement (P2SH): OP_0 <Sig1> <Sig2>. Expiry buyer refund: <Buyer_Sig> OP_0 OP_0 OP_0 (with nLockTime >= Closing Deadline).',
+    solutionTr: 'IF koşulu Alıcı, Satıcı ve Noterden herhangi ikisinin (2-of-3) imzasıyla OP_1 döndürür. ELSE dalı süre sonunda Alıcıya iade hakkı verir; Core v2.3.0.0 Taproot (P2TR) için OP_CHECKSIGADD, P2SH için OP_CHECKMULTISIG derler.',
+    solutionEn: 'IF condition evaluates 2-of-3 (Buyer, Seller, Notary) and yields OP_1. ELSE branch refunds the Buyer after the closing deadline; Core v2.3.0.0 compiles multisig to OP_CHECKSIGADD for Taproot (P2TR) and OP_CHECKMULTISIG for Legacy P2SH.',
+    unlockGuideTr: 'Tapu devri (Taproot OP_CHECKSIGADD): 3 tanık yuvasında 2 imza + 1 boş yuva. (Legacy P2SH): OP_0 <Sig1> <Sig2>. Süre sonu iade: <Buyer_Sig> + ELSE.',
+    unlockGuideEn: 'Closing settlement (Taproot OP_CHECKSIGADD): 2 sigs + 1 empty slot in 3 witness slots | (Legacy P2SH): OP_0 <Sig1> <Sig2>. Expiry refund: <Buyer_Sig> via ELSE.',
     cscriptPattern: '2 <Buyer> <Seller> <Notary> 3 OP_CHECKMULTISIG OP_IF OP_1 OP_ELSE <Expiry> OP_CLTV OP_DROP <Buyer> OP_CHECKSIG OP_ENDIF',
     parameters: [
       {
@@ -817,10 +817,10 @@ export const MESCAL_TEMPLATES: MescalTemplateItem[] = [
     descEn: '2-of-3 security deposit vault between Tenant, Landlord, and Property Inspector.',
     problemTr: 'Kira sonunda ev sahibinin keyfi depozito kesintisi yapması veya kiracının hasarı ödemeden çıkması.',
     problemEn: 'Preventing unfair deposit withholding by landlords or unpaid property damage by tenants.',
-    solutionTr: 'Kiracı ve Ev Sahibi anlaşırsa 2 imzayla anında çözülür; uyuşmazlıkta Eksper hakemlik yaparak haklı tarafla birlikte imzalar.',
-    solutionEn: 'Tenant and Landlord settle directly when in agreement; otherwise the Inspector co-signs with the prevailing party (2-of-3).',
-    unlockGuideTr: 'Yığına OP_0 <Imza_1> <Imza_2> eklenerek harcanır.',
-    unlockGuideEn: 'Push OP_0 <Signature_1> <Signature_2> to spend.',
+    solutionTr: 'Kiracı ve Ev Sahibi anlaşırsa 2 imzayla anında çözülür; uyuşmazlıkta Eksper hakemlik yaparak haklı tarafla birlikte imzalar (Taproot’ta OP_CHECKSIGADD, P2SH’ta OP_CHECKMULTISIG).',
+    solutionEn: 'Tenant and Landlord settle directly when in agreement; otherwise the Inspector co-signs with the prevailing party (2-of-3 via OP_CHECKSIGADD in Taproot or OP_CHECKMULTISIG in Legacy P2SH).',
+    unlockGuideTr: 'Taproot (OP_CHECKSIGADD): 3 anahtar sırasının tersine 2 imza + 1 boş yuva. Legacy P2SH: OP_0 <Imza_1> <Imza_2>.',
+    unlockGuideEn: 'Taproot (OP_CHECKSIGADD): 2 signatures + 1 empty slot in reverse key order. Legacy P2SH: OP_0 <Signature_1> <Signature_2>.',
     cscriptPattern: '2 <Tenant_PK> <Landlord_PK> <Inspector_PK> 3 OP_CHECKMULTISIG',
     parameters: [
       {
@@ -875,10 +875,10 @@ export const MESCAL_TEMPLATES: MescalTemplateItem[] = [
     descEn: 'Requires at least 3 out of 5 board members to sign off on any corporate or foundation treasury disbursement.',
     problemTr: 'Tek bir yöneticinin şirket fonlarını zimmetine geçirmesi veya anahtarını kaybetmesi riskini sıfırlamak.',
     problemEn: 'Eliminating single-point-of-failure embezzlement or key loss in corporate treasuries.',
-    solutionTr: 'L-1 üzerinde doğrudan 3-of-5 OP_CHECKMULTISIG doğrulaması uygular.',
-    solutionEn: 'Directly enforces 3-of-5 OP_CHECKMULTISIG verification on Layer-1.',
-    unlockGuideTr: 'Yığına OP_0 ve artan sırada 3 yönetim kurulu üyesinin imzası (<Sig1> <Sig2> <Sig3>) eklenir.',
-    unlockGuideEn: 'Push OP_0 followed by 3 board member signatures (<Sig1> <Sig2> <Sig3>) in public key order.',
+    solutionTr: 'L-1 üzerinde doğrudan 3-of-5 çoklu imza uygular; Taproot (P2TR) derlemesinde BIP-342 OP_CHECKSIG / OP_CHECKSIGADD + 3 OP_NUMEQUAL, Legacy P2SH’ta OP_CHECKMULTISIG kullanılır.',
+    solutionEn: 'Directly enforces 3-of-5 multisig verification on Layer-1 (BIP-342 OP_CHECKSIG / OP_CHECKSIGADD + 3 OP_NUMEQUAL in Taproot; OP_CHECKMULTISIG in Legacy P2SH).',
+    unlockGuideTr: 'Taproot (OP_CHECKSIGADD): 5 üye için ters sırada 3 imza + 2 boş yuva (Native SegWit Witness). Legacy P2SH: OP_0 <Sig1> <Sig2> <Sig3>.',
+    unlockGuideEn: 'Taproot (OP_CHECKSIGADD): 3 signatures + 2 empty slots in reverse key order. Legacy P2SH: OP_0 <Sig1> <Sig2> <Sig3>.',
     cscriptPattern: '3 <PK1> <PK2> <PK3> <PK4> <PK5> 5 OP_CHECKMULTISIG',
     parameters: [
       {
@@ -1030,10 +1030,10 @@ export const MESCAL_TEMPLATES: MescalTemplateItem[] = [
     descEn: 'DAO + Investor can deploy capital together, or Investor can unilaterally ragequit and withdraw after the lockup period.',
     problemTr: 'DAO hazinesine katılan yatırımcıların, fonun atıl kalması veya yanlış yönlendirilmesi durumunda çıkış garantisi.',
     problemEn: 'Guaranteeing DAO contributors an exit path if capital remains undeployed after a grace period.',
-    solutionTr: 'IF koşulu 2-of-3 DAO Yöneticileri imzasını doğrular ve OP_1 üretir. ELSE dalı kilit süresi dolunca yatırımcının tek imzasıyla çıkışına izin verir (BIP-342 uyarınca P2SH adres kullanılmalıdır).',
-    solutionEn: 'IF condition verifies 2-of-3 DAO Managers and yields OP_1. ELSE branch lets the Investor withdraw solo after the lockup (requires P2SH under BIP-342).',
-    unlockGuideTr: 'DAO tahsisi (P2SH): OP_0 <DAO1_Sig> <DAO2_Sig>. Yatırımcı Ragequit: <Investor_Sig> OP_0 OP_0 OP_0 (nLockTime >= Kilit).',
-    unlockGuideEn: 'DAO allocation (P2SH): OP_0 <DAO1_Sig> <DAO2_Sig>. Investor Ragequit: <Investor_Sig> OP_0 OP_0 OP_0 (with nLockTime >= Lockup).',
+    solutionTr: 'IF koşulu 2-of-3 DAO Yöneticileri imzasını doğrular ve OP_1 üretir. ELSE dalı kilit süresi dolunca yatırımcının tek imzasıyla çıkışına izin verir; Core v2.3.0.0 Taproot (P2TR) için OP_CHECKSIGADD, P2SH için OP_CHECKMULTISIG derler.',
+    solutionEn: 'IF condition verifies 2-of-3 DAO Managers and yields OP_1. ELSE branch lets the Investor withdraw solo after the lockup; Core v2.3.0.0 compiles multisig to OP_CHECKSIGADD for Taproot (P2TR) and OP_CHECKMULTISIG for Legacy P2SH.',
+    unlockGuideTr: 'DAO tahsisi (Taproot OP_CHECKSIGADD): 3 yuvada 2 imza + 1 boş | (Legacy P2SH): OP_0 <DAO1_Sig> <DAO2_Sig>. Ragequit: <Investor_Sig> + ELSE (nLockTime >= Kilit).',
+    unlockGuideEn: 'DAO allocation (Taproot OP_CHECKSIGADD): 2 sigs + 1 empty slot | (Legacy P2SH): OP_0 <DAO1_Sig> <DAO2_Sig>. Investor Ragequit: <Investor_Sig> via ELSE (nLockTime >= Lockup).',
     cscriptPattern: '2 <DAO1> <DAO2> <DAO3> 3 OP_CHECKMULTISIG OP_IF OP_1 OP_ELSE <GracePeriod> OP_CLTV OP_DROP <Investor_PK> OP_CHECKSIG OP_ENDIF',
     parameters: [
       {
@@ -1111,10 +1111,10 @@ export const MESCAL_TEMPLATES: MescalTemplateItem[] = [
     descEn: 'Spends immediately with CFO + Auditor (2-of-2), or after an audit window with CFO signature.',
     problemTr: 'Kurumsal harcamaları bağımsız denetime tabi tutarken denetçinin erişilemez olması durumunda şirketin kilitlenmesini önlemek.',
     problemEn: 'Subjecting corporate spending to independent audit while avoiding operational deadlock if the auditor goes offline.',
-    solutionTr: 'IF koşulu CFO + Denetçi (2-of-2) imzasını doğrular ve OP_1 üretir. ELSE dalı denetim süresi dolduktan sonra CFO imzasına yetki verir (BIP-342 uyarınca P2SH adres kullanılmalıdır).',
-    solutionEn: 'IF condition evaluates 2-of-2 (CFO + Auditor) and yields OP_1. ELSE branch unlocks for the CFO after the review window (requires P2SH under BIP-342).',
-    unlockGuideTr: 'Denetçi onaylı (P2SH): OP_0 <CFO_Sig> <Auditor_Sig>. Süre sonu: <CFO_Sig> OP_0 OP_0 OP_0 (nLockTime >= Denetim Süresi).',
-    unlockGuideEn: 'Audited spend (P2SH): OP_0 <CFO_Sig> <Auditor_Sig>. Post-window spend: <CFO_Sig> OP_0 OP_0 OP_0 (with nLockTime >= Audit Window).',
+    solutionTr: 'IF koşulu CFO + Denetçi (2-of-2) imzasını doğrular ve OP_1 üretir. ELSE dalı denetim süresi dolduktan sonra CFO imzasına yetki verir; Core v2.3.0.0 Taproot (P2TR) için OP_CHECKSIGADD, P2SH için OP_CHECKMULTISIG derler.',
+    solutionEn: 'IF condition evaluates 2-of-2 (CFO + Auditor) and yields OP_1. ELSE branch unlocks for the CFO after the review window; Core v2.3.0.0 compiles multisig to OP_CHECKSIGADD for Taproot (P2TR) and OP_CHECKMULTISIG for Legacy P2SH.',
+    unlockGuideTr: 'Denetçi onaylı (Taproot OP_CHECKSIGADD): <Auditor_Sig> <CFO_Sig> | (Legacy P2SH): OP_0 <CFO_Sig> <Auditor_Sig>. Süre sonu: <CFO_Sig> + ELSE (nLockTime >= Denetim Süresi).',
+    unlockGuideEn: 'Audited spend (Taproot OP_CHECKSIGADD): <Auditor_Sig> <CFO_Sig> | (Legacy P2SH): OP_0 <CFO_Sig> <Auditor_Sig>. Post-window spend: <CFO_Sig> via ELSE (nLockTime >= Audit Window).',
     cscriptPattern: '2 <CFO_PK> <Auditor_PK> 2 OP_CHECKMULTISIG OP_IF OP_1 OP_ELSE <AuditWindow> OP_CLTV OP_DROP <CFO_PK> OP_CHECKSIG OP_ENDIF',
     parameters: [
       {
@@ -1246,10 +1246,10 @@ export const MESCAL_TEMPLATES: MescalTemplateItem[] = [
     descEn: 'Prize pool locked on-chain before tournament start, released to the champion by 2-of-3 (Organizer, Head Referee, Player Rep).',
     problemTr: 'Espor turnuvalarında organizatörün ödülü ödememesi veya geciktirmesi sorununu şeffaf biçimde çözmek.',
     problemEn: 'Guaranteeing esports players that tournament prize pools are funded upfront and fairly distributed.',
-    solutionTr: 'Ödül havuzu turnuva başlamadan kontrata kilitlenir; 2-of-3 çoklu imza ile şampiyona ödenir.',
-    solutionEn: 'Locks the prize pool in a 2-of-3 multisig script verifiable by all participants on-chain.',
-    unlockGuideTr: 'Yığına OP_0 <Hakem1_Sig> <Hakem2_Sig> eklenir.',
-    unlockGuideEn: 'Push OP_0 <Sig1> <Sig2> onto the scriptSig stack.',
+    solutionTr: 'Ödül havuzu turnuva başlamadan kontrata kilitlenir; 2-of-3 çoklu imza (Taproot’ta OP_CHECKSIGADD, Legacy P2SH’ta OP_CHECKMULTISIG) ile şampiyona ödenir.',
+    solutionEn: 'Locks the prize pool in a 2-of-3 multisig script (OP_CHECKSIGADD in Taproot, OP_CHECKMULTISIG in Legacy P2SH) verifiable by all participants on-chain.',
+    unlockGuideTr: 'Taproot (OP_CHECKSIGADD): 3 tanık yuvasında 2 imza + 1 boş yuva. Legacy P2SH: OP_0 <Hakem1_Sig> <Hakem2_Sig>.',
+    unlockGuideEn: 'Taproot (OP_CHECKSIGADD): 2 signatures + 1 empty slot in reverse key order. Legacy P2SH: OP_0 <Sig1> <Sig2>.',
     cscriptPattern: '2 <Organizer_PK> <Referee_PK> <PlayerRep_PK> 3 OP_CHECKMULTISIG',
     parameters: [
       {
@@ -1434,12 +1434,12 @@ export const MESCAL_TEMPLATES: MescalTemplateItem[] = [
     nameEn: 'Miner Collateral Lock (TX_ADAM_COINLOCK)',
     badgeTr: 'TX_ADAM_COINLOCK • 250 KRISTA',
     badgeEn: 'TX_ADAM_COINLOCK • 250 KRISTA',
-    descTr: 'KristaTech v1.6.0.0 Dual-Track konsensüsü için standart TX_ADAM_COINLOCK (250 KRISTA, 100-blok olgunluk, +2880..+5760 blok kilidi, 33-bayt sıkıştırılmış anahtar) kontratını üretir.',
-    descEn: 'Generates KristaTech v1.6.0.0 Dual-Track TX_ADAM_COINLOCK miner collateral script (250 KRISTA, 100-conf depth, +2880..+5760 block height lock, 33-byte compressed key).',
-    problemTr: 'Dual-Track Balanced Model D (#200) konsensüsünde Coin-Lock koltuğuna (2 izole koltuk, 4.200:250:10 Adil VRF ≥%55 MN tabanlı) 250 KRISTA teminat ve 33-bayt madenci anahtarı kaydetmek.',
-    problemEn: 'Registering on-chain 250 KRISTA collateral and a 33-byte compressed key for the Dual-Track Balanced Model D (#200) Coin-Lock tier (2 isolated seats under 4,200:250:10 Fair VRF with ≥55% MN floor).',
-    solutionTr: 'MESCAL coin-lock-miner rolü <MinerPubKey(33B)> OP_DROP <LockBlockHeight> OP_CHECKLOCKTIMEVERIFY OP_DROP OP_DUP OP_HASH160 <PubKeyHash> OP_EQUALVERIFY OP_CHECKSIG dizisini derler.',
-    solutionEn: 'Emits <MinerPubKey(33B)> OP_DROP <LockBlockHeight> OP_CHECKLOCKTIMEVERIFY OP_DROP OP_DUP OP_HASH160 <PubKeyHash> OP_EQUALVERIFY OP_CHECKSIG.',
+    descTr: 'KristaTech Core v2.3.0.0 (KTIP-0016 • 3-Katmanlı Rol Ayrımı) konsensüsü için standart TX_ADAM_COINLOCK (250 KRISTA, 100-blok olgunluk, +2880..+5760 blok kilidi, 33-bayt sıkıştırılmış anahtar) kontratını üretir.',
+    descEn: 'Generates KristaTech Core v2.3.0.0 (KTIP-0016 • 3-Tier Role Separation) TX_ADAM_COINLOCK miner collateral script (250 KRISTA, 100-conf depth, +2880..+5760 block height lock, 33-byte compressed key).',
+    problemTr: 'KTIP-0016 konsensüsünde Masternode’lar ADAM komitesi dışında yalnızca LLMQ/Koordinatörlük üstlenirken, 10 koltuklu ADAM komitesinin 6 Coin-Lock koltuğuna 250 KRISTA teminat ve 33-bayt madenci anahtarı kaydetmek.',
+    problemEn: 'Registering on-chain 250 KRISTA collateral and a 33-byte compressed key for one of the 6 Coin-Lock seats in the 10-seat non-MN ADAM committee under KTIP-0016.',
+    solutionTr: 'MESCAL coin-lock-miner rolü (opsiyonel V4 BLS [<48B blsPubKey> <96B blsPoP> OP_2DROP] ardından) <MinerPubKey(33B)> OP_DROP <LockBlockHeight> OP_CHECKLOCKTIMEVERIFY OP_DROP OP_DUP OP_HASH160 <PubKeyHash> OP_EQUALVERIFY OP_CHECKSIG dizisini derler.',
+    solutionEn: 'Compiles (optional V4 BLS prefix [<48B blsPubKey> <96B blsPoP> OP_2DROP] +) <MinerPubKey(33B)> OP_DROP <LockBlockHeight> OP_CHECKLOCKTIMEVERIFY OP_DROP OP_DUP OP_HASH160 <PubKeyHash> OP_EQUALVERIFY OP_CHECKSIG.',
     unlockGuideTr: 'Kilitli blok yüksekliğine (+2900) ulaşıldığında <Miner_Sig> <Miner_PubKey> ile harcanır.',
     unlockGuideEn: 'Spend with <Miner_Sig> <Miner_PubKey> once the locked block height maturity (+2900) is reached.',
     cscriptPattern: '<MinerPubKey> OP_DROP <LockTime> OP_CHECKLOCKTIMEVERIFY OP_DROP OP_DUP OP_HASH160 <PubKeyHash> OP_EQUALVERIFY OP_CHECKSIG',
@@ -1459,8 +1459,8 @@ export const MESCAL_TEMPLATES: MescalTemplateItem[] = [
         labelEn: 'Collateral Unlock Block Height (< 500M)',
         type: 'locktime',
         defaultValue: 2900,
-        helpTr: 'KRISTA v1.6.0.0 kuralı: nextHeight + 2880 ile +5760 blok arasında olmalıdır (varsayılan +2900).',
-        helpEn: 'KRISTA v1.6.0.0 rule: block height within nextHeight + 2880 .. +5760 (default +2900).'
+        helpTr: 'KRISTA v2.3.0.0 kuralı: nextHeight + 2880 ile +5760 blok arasında olmalıdır (varsayılan +2900).',
+        helpEn: 'KRISTA v2.3.0.0 rule: block height within nextHeight + 2880 .. +5760 (default +2900).'
       },
       {
         key: 'pubkeyHash',
@@ -1499,16 +1499,16 @@ export const MESCAL_TEMPLATES: MescalTemplateItem[] = [
     icon: 'i-lucide-cpu',
     nameTr: 'İş Kanıtı Madenci Kayıt Kilidi (TX_ADAM_POWLOCK)',
     nameEn: 'Proof-of-Work Miner Registration Lock (TX_ADAM_POWLOCK)',
-    badgeTr: 'TX_ADAM_POWLOCK • HashX11KVS',
-    badgeEn: 'TX_ADAM_POWLOCK • HashX11KVS',
-    descTr: 'KristaTech v1.6.0.0 Balanced Model D (#200) Open PoW koltukları için standart TX_ADAM_POWLOCK betiğini (4-bayt Nonce, 32-bayt Challenge Hash, 33-bayt PubKey, Blok CLTV) üretir. 3 Fonlu PoW-Lock (10 KRISTA) ve 2 kalıcı Open-Entry PoW (0 KRISTA) koltuğuyla uyumludur.',
-    descEn: 'Generates KristaTech v1.6.0.0 Balanced Model D (#200) TX_ADAM_POWLOCK registration script (4-byte Nonce, 32-byte Challenge hash, 33-byte PubKey, block-height CLTV) for 3 Funded PoW-Lock (10 KRISTA) and 2 permanent Open-Entry PoW (0 KRISTA) seats.',
-    problemTr: 'Balanced Model D (#200) Dual-Track Open PoW Track (3 Fonlu 10 KRISTA + 2 kalıcı 0 KRISTA Açık koltuk; 4.200:250:10 Adil VRF ≥%55 MN tabanlı) için 240-anahtar 15-bit HashX11KVS Nonce ve 32-bayt Challenge kanıtıyla zincir kaydı açmak.',
-    problemEn: 'Registering in the Balanced Model D (#200) Dual-Track Open PoW Track (3 Funded 10 KRISTA + 2 permanent 0 KRISTA Open-Entry seats; 4,200:250:10 Fair VRF ≥55% MN floor) with 240-key 15-bit HashX11KVS Nonce and 32-byte Challenge hash.',
-    solutionTr: 'MESCAL pow-miner rolü <Nonce(4B)> <Challenge(32B)> <MinerPubKey(33B)> 3xOP_DROP <LockBlockHeight> OP_CHECKLOCKTIMEVERIFY OP_DROP OP_DUP OP_HASH160 <PubKeyHash> OP_EQUALVERIFY OP_CHECKSIG üretir.',
-    solutionEn: 'Compiles <Nonce(4B)> <Challenge(32B)> <MinerPubKey(33B)> 3xOP_DROP <LockBlockHeight> OP_CHECKLOCKTIMEVERIFY OP_DROP OP_DUP OP_HASH160 <PubKeyHash> OP_EQUALVERIFY OP_CHECKSIG.',
-    unlockGuideTr: 'Kilit bloğu geçildiğinde (Funded +2900 / Zero-Coin 240 Mainnet, 50 Testnet) <Miner_Sig> <Miner_PubKey> ile harcanır.',
-    unlockGuideEn: 'Spend with <Miner_Sig> <Miner_PubKey> after lock height matures (Funded +2900 / Zero-Coin 240 Mainnet, 50 Testnet).',
+    badgeTr: 'TX_ADAM_POWLOCK • 0 KRISTA Free Entry',
+    badgeEn: 'TX_ADAM_POWLOCK • 0 KRISTA Free Entry',
+    descTr: 'KristaTech v2.3.0.0 (KTIP-0016) 4 Free Entry (0 KRISTA, adaptif 15–19 bit Mainnet / 12–16 bit Testnet / 8–12 bit Regtest HashX11KVS, 240-blok kira, <=20-blok Challenge tazeliği) koltuğu için standart TX_ADAM_POWLOCK betiğini üretir. Eski 10 KRISTA Fonlu PoW-Lock kaldırılmıştır (bad-txns-powlock-deprecated).',
+    descEn: 'Generates KristaTech v2.3.0.0 (KTIP-0016) TX_ADAM_POWLOCK registration script for the 4 Free Entry (0 KRISTA, adaptive 15–19 bit Mainnet / 12–16 bit Testnet / 8–12 bit Regtest HashX11KVS, 240-block lease, <=20-block challenge freshness) seats. Legacy 10 KRISTA Funded PoW-Lock is deprecated (bad-txns-powlock-deprecated).',
+    problemTr: 'Model D (#200) 10 koltuklu ADAM komitesinin 4 kalıcı Free Entry (0 KRISTA) koltuğu için adaptif HashX11KVS Nonce (tavan 240 kayıt) ve <=20 blok taze 32-bayt Challenge kanıtıyla zincir kaydı açmak.',
+    problemEn: 'Registering for one of the 4 permanent Free Entry (0 KRISTA) seats in the 10-seat Model D (#200) ADAM committee using adaptive HashX11KVS Nonce (pool cap 240) and a <=20-block fresh 32-byte Challenge.',
+    solutionTr: 'MESCAL pow-miner rolü (opsiyonel V4 BLS [<48B blsPubKey> <96B blsPoP> OP_2DROP] ardından) <Nonce> <Challenge(32B)> <MinerPubKey(33B)> 3xOP_DROP <LockBlockHeight> OP_CHECKLOCKTIMEVERIFY OP_DROP OP_DUP OP_HASH160 <PubKeyHash> OP_EQUALVERIFY OP_CHECKSIG üretir.',
+    solutionEn: 'Compiles (optional V4 BLS prefix [<48B blsPubKey> <96B blsPoP> OP_2DROP] +) <Nonce> <Challenge(32B)> <MinerPubKey(33B)> 3xOP_DROP <LockBlockHeight> OP_CHECKLOCKTIMEVERIFY OP_DROP OP_DUP OP_HASH160 <PubKeyHash> OP_EQUALVERIFY OP_CHECKSIG.',
+    unlockGuideTr: 'Free Entry 0 KRISTA kira süresi (240 blok Mainnet / 50 Testnet) dolduğunda <Miner_Sig> <Miner_PubKey> ile harcanır.',
+    unlockGuideEn: 'Spend with <Miner_Sig> <Miner_PubKey> after the Free Entry 0 KRISTA lease height matures (240 Mainnet / 50 Testnet).',
     cscriptPattern: '<Nonce> <Challenge> <MinerPubKey> OP_DROP OP_DROP OP_DROP <LockTime> OP_CHECKLOCKTIMEVERIFY OP_DROP OP_DUP OP_HASH160 <PubKeyHash> OP_EQUALVERIFY OP_CHECKSIG',
     parameters: [
       {
@@ -1517,8 +1517,8 @@ export const MESCAL_TEMPLATES: MescalTemplateItem[] = [
         labelEn: 'PoW Nonce (4-Byte Uint32 LE Hex)',
         type: 'text',
         defaultValue: '00000000',
-        helpTr: 'KristaTech Core v1.6.0.0 tam 4 bayt (8 hex karakter) little-endian uint32 Nonce bekler.',
-        helpEn: 'KristaTech Core v1.6.0.0 requires an exact 4-byte (8 hex chars) uint32 LE Nonce.'
+        helpTr: 'KristaTech Core v2.3.0.0 tam 4 bayt (8 hex karakter) little-endian uint32 veya 1..520B çift-hex Nonce bekler.',
+        helpEn: 'KristaTech Core v2.3.0.0 expects an exact 4-byte (8 hex chars) uint32 LE or 1..520B even-hex Nonce.'
       },
       {
         key: 'challenge',
@@ -1526,8 +1526,8 @@ export const MESCAL_TEMPLATES: MescalTemplateItem[] = [
         labelEn: 'PoW Challenge (32-Byte Block Hash — 64 Hex)',
         type: 'text',
         defaultValue: '00000e861e53873b7022fd0b9acabb804bd9eb14b8efe9ab20fe94ff3d24ca90',
-        helpTr: 'MatchPoWLockRegistration için tam 32 bayt (64 hex) blok hash (Funded <= 100 blok, Zero-Coin <= 10 blok taze).',
-        helpEn: 'Exact 32-byte (64 hex) recent block hash (Funded <= 100 blocks, Zero-Coin <= 10 blocks old).'
+        helpTr: 'MatchPoWLockRegistration için tam 32 bayt (64 hex) güncel blok hash (Free Entry <= 20 blok taze).',
+        helpEn: 'Exact 32-byte (64 hex) recent block hash (Free Entry <= 20 blocks old).'
       },
       {
         key: 'minerPubkey',

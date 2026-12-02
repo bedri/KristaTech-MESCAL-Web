@@ -51,7 +51,7 @@ export default defineEventHandler(async event => {
       rpcTaprootAddress = rpcTaproot.result.address
       const remoteLeaf = rpcTaproot.result.leafScript || rpcTaproot.result.leaf_script
       if (!rpcVerified && remoteLeaf) {
-        rpcVerified = remoteLeaf.toLowerCase() === localResult.scriptHex.toLowerCase()
+        rpcVerified = remoteLeaf.toLowerCase() === localResult.taproot.leafScript.toLowerCase()
       }
     } else if (!rpcTaproot.ok && rpcTaproot.error) {
       rpcTaprootError = rpcTaproot.error

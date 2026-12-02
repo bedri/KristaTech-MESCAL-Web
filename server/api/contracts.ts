@@ -83,7 +83,8 @@ export default defineEventHandler(async event => {
 
     // If user requested live RPC funding to the Taproot or P2SH contract address
     if (body?.fundViaRpc && isRpcBroadcastAllowed()) {
-      const targetAddr = body?.useP2sh ? compiled.p2shAddress : compiled.taproot.address
+      const targetAddr =
+        body?.useP2sh || !compiled.taproot.spendable ? compiled.p2shAddress : compiled.taproot.address
       const sendRes = await callRpcSafe<string>('sendtoaddress', [targetAddr, amountKrista], network)
       if (sendRes.ok && sendRes.result && isValidTxid(sendRes.result)) {
         txid = sendRes.result
@@ -173,6 +174,7 @@ export default defineEventHandler(async event => {
 
     const appendTaprootScriptPath = body?.appendTaprootScriptPath !== false
     const privateKeyWif = String(body?.privateKeyWif || '').trim()
+    const signatureScheme = body?.signatureScheme === 'schnorr' ? 'schnorr' : 'ecdsa'
 
     const stackItems: UnlockStackItem[] = Array.isArray(body?.stackItems)
       ? body.stackItems.slice(0, 64)
@@ -191,6 +193,7 @@ export default defineEventHandler(async event => {
       internalPubkeyHex: cleanInternalPubkeyHex,
       appendTaprootScriptPath,
       privateKeyWif,
+      signatureScheme,
       stackItems,
       network
     })
@@ -301,6 +304,8 @@ export default defineEventHandler(async event => {
       unsignedRawTxHex: signedResult.unsignedRawTxHex,
       signedRawTxHex: signedResult.signedRawTxHex,
       computedTxid: signedResult.computedTxid,
+      computedWtxid: signedResult.computedWtxid,
+      isSegWitWitness: signedResult.isSegWitWitness,
       rpcRawTxHex,
       rpcBroadcastTxid,
       rpcError,
