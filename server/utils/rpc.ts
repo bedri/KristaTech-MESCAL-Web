@@ -11,8 +11,8 @@ export interface RpcConnectionConfig {
   isConfigured: boolean
 }
 
-export const KRISTA_CORE_SUBVERSION = '/KristaTech Core:2.3.0/'
-export const KRISTA_PROTOCOL_VERSION = 71008
+export const KRISTA_CORE_SUBVERSION = '/KristaTech Core:2.3.1/'
+export const KRISTA_PROTOCOL_VERSION = 71009
 
 export interface NetworkUpgradeGate {
   name: string
@@ -27,7 +27,7 @@ export const KRISTA_CONSENSUS_UPGRADES_DEFAULT: Record<KristaNetwork, NetworkUpg
       name: 'ModelD',
       activationHeight: 200,
       status: 'pending',
-      info: 'KTIP-0016 3-tier separation, 50/30/20 Model D splits (10% Passive MN / 40% Signer LLMQ lag-1 KTLQ / 30% 10-seat ADAM [6 Coin-Lock + 4 Free Entry] / 20% Producer), KTIP-0015 rewarddb & Native SegWit Taproot'
+      info: 'KTIP-0016 3-tier separation, 45/35/20 Model D splits with M < 25 early-MN LLMQ ramp-in (10% Passive MN / up to 35% Signer LLMQ lag-1 KTLQ / 35%+ 10-seat ADAM [5 Coin-Lock + 5 Free Entry, cap 150] / 20% Producer), KTIP-0015 rewarddb & Native SegWit Taproot'
     },
     {
       name: 'ADAM Quorum Enforcement',
@@ -47,7 +47,7 @@ export const KRISTA_CONSENSUS_UPGRADES_DEFAULT: Record<KristaNetwork, NetworkUpg
       name: 'ModelD',
       activationHeight: 200,
       status: 'pending',
-      info: 'KTIP-0016 3-tier separation, 50/30/20 Model D splits (10% Passive MN / 40% Signer LLMQ lag-1 KTLQ / 30% 10-seat ADAM [6 Coin-Lock + 4 Free Entry] / 20% Producer), KTIP-0015 rewarddb & Native SegWit Taproot'
+      info: 'KTIP-0016 3-tier separation, 45/35/20 Model D splits with M < 25 early-MN LLMQ ramp-in (10% Passive MN / up to 35% Signer LLMQ lag-1 KTLQ / 35%+ 10-seat ADAM [5 Coin-Lock + 5 Free Entry, cap 150] / 20% Producer), KTIP-0015 rewarddb & Native SegWit Taproot'
     },
     {
       name: 'ADAM Quorum Enforcement',
@@ -67,7 +67,7 @@ export const KRISTA_CONSENSUS_UPGRADES_DEFAULT: Record<KristaNetwork, NetworkUpg
       name: 'ModelD',
       activationHeight: 200,
       status: 'pending',
-      info: 'KTIP-0016 3-tier separation, 50/30/20 Model D splits (10% Passive MN / 40% Signer LLMQ lag-1 KTLQ / 30% 10-seat ADAM [6 Coin-Lock + 4 Free Entry] / 20% Producer), KTIP-0015 rewarddb & Native SegWit Taproot'
+      info: 'KTIP-0016 3-tier separation, 45/35/20 Model D splits with M < 25 early-MN LLMQ ramp-in (10% Passive MN / up to 35% Signer LLMQ lag-1 KTLQ / 35%+ 10-seat ADAM [5 Coin-Lock + 5 Free Entry, cap 150] / 20% Producer), KTIP-0015 rewarddb & Native SegWit Taproot'
     },
     {
       name: 'ADAM Quorum Enforcement',

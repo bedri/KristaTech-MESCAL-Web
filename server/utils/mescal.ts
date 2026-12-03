@@ -1328,8 +1328,8 @@ export function analyzeMescalJson(contractObj: Record<string, any>): {
       warnings.push({
         severity: 'critical',
         code: 'MINER_UNCOMPRESSED_PUBKEY',
-        messageTr: `${pathLabel} dalındaki ${txLabel} kaydında sıkıştırılmamış (65-bayt) açık anahtar kullanılmış. KristaTech Core v2.3.0.0 yalnızca 33-bayt sıkıştırılmış açık anahtar (02/03...) kabul eder.`,
-        messageEn: `Branch ${pathLabel} uses an uncompressed (65-byte) public key in ${txLabel}. KristaTech Core v2.3.0.0 strictly requires a 33-byte compressed public key (02/03...).`
+        messageTr: `${pathLabel} dalındaki ${txLabel} kaydında sıkıştırılmamış (65-bayt) açık anahtar kullanılmış. KristaTech Core v2.3.1.0 yalnızca 33-bayt sıkıştırılmış açık anahtar (02/03...) kabul eder.`,
+        messageEn: `Branch ${pathLabel} uses an uncompressed (65-byte) public key in ${txLabel}. KristaTech Core v2.3.1.0 strictly requires a 33-byte compressed public key (02/03...).`
       })
     }
     if (isValidCompressedPubkeyHex(pk) && isHex(pkh) && pkh.length === 40) {
@@ -1347,8 +1347,8 @@ export function analyzeMescalJson(contractObj: Record<string, any>): {
       warnings.push({
         severity: 'warning',
         code: 'MINER_LOCKTIME_NOT_BLOCK_HEIGHT',
-        messageTr: `${pathLabel} dalındaki ${txLabel} için UNIX zaman damgası (${t}) girilmiş. KristaTech v2.3.0.0 madenci kilitlerinde yalnızca < 500.000.000 blok yüksekliği (örn. +2900 blok) kabul edilir.`,
-        messageEn: `Branch ${pathLabel} uses a UNIX timestamp (${t}) in ${txLabel}. KristaTech v2.3.0.0 requires a block-height locktime < 500,000,000 (e.g. nextHeight + 2900).`
+        messageTr: `${pathLabel} dalındaki ${txLabel} için UNIX zaman damgası (${t}) girilmiş. KristaTech v2.3.1.0 madenci kilitlerinde yalnızca < 500.000.000 blok yüksekliği (örn. +2900 blok) kabul edilir.`,
+        messageEn: `Branch ${pathLabel} uses a UNIX timestamp (${t}) in ${txLabel}. KristaTech v2.3.1.0 requires a block-height locktime < 500,000,000 (e.g. nextHeight + 2900).`
       })
     }
     if (roleName === 'pow-miner') {
@@ -1917,8 +1917,8 @@ export function compileMescal(
     finalWarnings.push({
       severity: 'warning',
       code: 'BARE_MESCAL_POLICY_LIMIT',
-      messageTr: `Çıplak MESCAL çıktısı (${scriptBuf.length} B / ${sigOpCount} sigop) Core v2.3.0.0 standart mempool sınırını (${MAX_STANDARD_BARE_MESCAL_SIZE} B / ${MAX_STANDARD_BARE_MESCAL_SIGOPS} sigop) aşıyor. Yayın için P2TR veya P2SH sarmalayıcı adres kullanın.`,
-      messageEn: `Bare MESCAL output (${scriptBuf.length} B / ${sigOpCount} sigops) exceeds Core v2.3.0.0 standard relay limits (${MAX_STANDARD_BARE_MESCAL_SIZE} B / ${MAX_STANDARD_BARE_MESCAL_SIGOPS} sigops). Use P2TR or P2SH wrapping instead of bare scriptPubKey.`
+      messageTr: `Çıplak MESCAL çıktısı (${scriptBuf.length} B / ${sigOpCount} sigop) Core v2.3.1.0 standart mempool sınırını (${MAX_STANDARD_BARE_MESCAL_SIZE} B / ${MAX_STANDARD_BARE_MESCAL_SIGOPS} sigop) aşıyor. Yayın için P2TR veya P2SH sarmalayıcı adres kullanın.`,
+      messageEn: `Bare MESCAL output (${scriptBuf.length} B / ${sigOpCount} sigops) exceeds Core v2.3.1.0 standard relay limits (${MAX_STANDARD_BARE_MESCAL_SIZE} B / ${MAX_STANDARD_BARE_MESCAL_SIGOPS} sigops). Use P2TR or P2SH wrapping instead of bare scriptPubKey.`
     })
   }
 
@@ -3408,7 +3408,7 @@ export function buildAndSignUnlockTransaction(params: {
   const useSchnorr = isTaprootSpend && params.signatureScheme === 'schnorr'
   let sighashBuf: Buffer
   if (isTaprootSpend) {
-    // BIP-341 Tapscript sighash (Core v2.3.0.0 SIGVERSION_TAPSCRIPT / Native SegWit Witness)
+    // BIP-341 Tapscript sighash (Core v2.3.1.0 SIGVERSION_TAPSCRIPT / Native SegWit Witness)
     sighashBuf = computeTaprootSighash({
       version: 1,
       lockTime: safeLockTime,

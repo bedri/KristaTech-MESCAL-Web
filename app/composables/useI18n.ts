@@ -1638,22 +1638,22 @@ const templateNameTranslations: Record<string, Partial<Record<LocaleCode, { name
     ko: { name: '파라메트릭 항공편 지연 보험', badge: '자동 보험금 지급', desc: '항공 오라클이 지연 증명을 공개하면 승객이 즉시 보상금을 수령합니다.' }
   },
   'coin-lock-miner': {
-    es: { name: 'Bloqueo de Garantía de Minero (TX_ADAM_COINLOCK)', badge: 'TX_ADAM_COINLOCK • 250 KRISTA', desc: 'Registra 250 KRISTA en el cupo Coin-Lock (KTIP-0016 v2.3.0.0: 6 de 10 puestos ADAM) con clave comprimida de 33B y CLTV por altura de bloque (+2880..+5760).' },
-    fr: { name: 'Verrou de Collatéral Mineur (TX_ADAM_COINLOCK)', badge: 'TX_ADAM_COINLOCK • 250 KRISTA', desc: 'Enregistre 250 KRISTA sur le créneau Coin-Lock (KTIP-0016 v2.3.0.0 : 6 sur 10 sièges ADAM) avec clé compressée 33o et CLTV par hauteur de bloc (+2880..+5760).' },
-    de: { name: 'Miner-Kautionssperre (TX_ADAM_COINLOCK)', badge: 'TX_ADAM_COINLOCK • 250 KRISTA', desc: 'Registriert 250 KRISTA im Coin-Lock-Kontingent (KTIP-0016 v2.3.0.0: 6 von 10 ADAM-Plätzen) mit 33-Byte komprimiertem Schlüssel und Blockhöhen-CLTV (+2880..+5760).' },
-    ru: { name: 'Залоговая блокировка майнера (TX_ADAM_COINLOCK)', badge: 'TX_ADAM_COINLOCK • 250 KRISTA', desc: 'Регистрирует залог 250 KRISTA в квоте Coin-Lock (KTIP-0016 v2.3.0.0: 6 из 10 мест ADAM) со сжатым ключом 33 Б и CLTV по высоте блока (+2880..+5760).' },
-    zh: { name: '矿工质押锁定合约 (TX_ADAM_COINLOCK)', badge: 'TX_ADAM_COINLOCK • 250 KRISTA', desc: '在 KristaTech v2.3.0.0 (KTIP-0016：10 席 ADAM 中的 6 席 Coin-Lock) 下使用 33 字节压缩公钥与区块高度 CLTV (+2880..+5760) 注册 250 KRISTA 质押席位。' },
-    ja: { name: 'マイナー担保ロック (TX_ADAM_COINLOCK)', badge: 'TX_ADAM_COINLOCK • 250 KRISTA', desc: 'KristaTech v2.3.0.0 (KTIP-0016: ADAM 10枠中6枠 Coin-Lock) 向けに 33B 圧縮公開鍵とブロック高 CLTV (+2880..+5760) で 250 KRISTA を登録します。' },
-    ko: { name: '채굴자 담보 잠금 (TX_ADAM_COINLOCK)', badge: 'TX_ADAM_COINLOCK • 250 KRISTA', desc: 'KristaTech v2.3.0.0 (KTIP-0016: ADAM 10석 중 6 Coin-Lock)을 위해 33바이트 압축 키와 블록 높이 CLTV (+2880..+5760)로 250 KRISTA를 잠급니다.' }
+    es: { name: 'Bloqueo de Garantía de Minero (TX_ADAM_COINLOCK)', badge: 'TX_ADAM_COINLOCK • 250 KRISTA', desc: 'Registra 250 KRISTA en el cupo Coin-Lock (KTIP-0016 v2.3.1.0: 5 de 10 puestos ADAM) con clave comprimida de 33B y CLTV por altura de bloque (+2880..+5760).' },
+    fr: { name: 'Verrou de Collatéral Mineur (TX_ADAM_COINLOCK)', badge: 'TX_ADAM_COINLOCK • 250 KRISTA', desc: 'Enregistre 250 KRISTA sur le créneau Coin-Lock (KTIP-0016 v2.3.1.0 : 5 sur 10 sièges ADAM) avec clé compressée 33o et CLTV par hauteur de bloc (+2880..+5760).' },
+    de: { name: 'Miner-Kautionssperre (TX_ADAM_COINLOCK)', badge: 'TX_ADAM_COINLOCK • 250 KRISTA', desc: 'Registriert 250 KRISTA im Coin-Lock-Kontingent (KTIP-0016 v2.3.1.0: 5 von 10 ADAM-Plätzen) mit 33-Byte komprimiertem Schlüssel und Blockhöhen-CLTV (+2880..+5760).' },
+    ru: { name: 'Залоговая блокировка майнера (TX_ADAM_COINLOCK)', badge: 'TX_ADAM_COINLOCK • 250 KRISTA', desc: 'Регистрирует залог 250 KRISTA в квоте Coin-Lock (KTIP-0016 v2.3.1.0: 5 из 10 мест ADAM) со сжатым ключом 33 Б и CLTV по высоте блока (+2880..+5760).' },
+    zh: { name: '矿工质押锁定合约 (TX_ADAM_COINLOCK)', badge: 'TX_ADAM_COINLOCK • 250 KRISTA', desc: '在 KristaTech v2.3.1.0 (KTIP-0016：10 席 ADAM 中的 5 席 Coin-Lock) 下使用 33 字节压缩公钥与区块高度 CLTV (+2880..+5760) 注册 250 KRISTA 质押席位。' },
+    ja: { name: 'マイナー担保ロック (TX_ADAM_COINLOCK)', badge: 'TX_ADAM_COINLOCK • 250 KRISTA', desc: 'KristaTech v2.3.1.0 (KTIP-0016: ADAM 10枠中5枠 Coin-Lock) 向けに 33B 圧縮公開鍵とブロック高 CLTV (+2880..+5760) で 250 KRISTA を登録します。' },
+    ko: { name: '채굴자 담보 잠금 (TX_ADAM_COINLOCK)', badge: 'TX_ADAM_COINLOCK • 250 KRISTA', desc: 'KristaTech v2.3.1.0 (KTIP-0016: ADAM 10석 중 5 Coin-Lock)을 위해 33바이트 압축 키와 블록 높이 CLTV (+2880..+5760)로 250 KRISTA를 잠급니다.' }
   },
   'pow-lock-miner': {
-    es: { name: 'Bloqueo de Registro PoW (TX_ADAM_POWLOCK)', badge: 'TX_ADAM_POWLOCK • 0 KRISTA Free Entry', desc: 'Compila script CScript PoW con Nonce 4B LE, Challenge <=20 bloques y HashX11KVS adaptativo (v2.3.0.0: 4 puestos Free Entry 0 KRISTA; 10 KRISTA obsoleto).' },
-    fr: { name: 'Verrou d’Enregistrement PoW (TX_ADAM_POWLOCK)', badge: 'TX_ADAM_POWLOCK • 0 KRISTA Free Entry', desc: 'Compile un script PoW standard avec Nonce 4o LE, Challenge <=20 blocs et HashX11KVS adaptatif (v2.3.0.0 : 4 sièges Free Entry 0 KRISTA).' },
-    de: { name: 'PoW-Miner-Registrierung (TX_ADAM_POWLOCK)', badge: 'TX_ADAM_POWLOCK • 0 KRISTA Free Entry', desc: 'Erzeugt ein Standard-PoW-Script mit 4B LE-Nonce, Challenge (<=20 Blöcke) und adaptivem HashX11KVS (v2.3.0.0: 4 Free-Entry-Plätze mit 0 KRISTA).' },
-    ru: { name: 'PoW-регистрация майнера (TX_ADAM_POWLOCK)', badge: 'TX_ADAM_POWLOCK • 0 KRISTA Free Entry', desc: 'Компилирует PoW-скрипт с 4Б LE Nonce, Challenge <=20 блоков и адаптивным HashX11KVS (v2.3.0.0: 4 места Free Entry 0 KRISTA).' },
-    zh: { name: 'PoW 矿工注册锁定 (TX_ADAM_POWLOCK)', badge: 'TX_ADAM_POWLOCK • 0 KRISTA Free Entry', desc: '为 v2.3.0.0 永久 0 KRISTA Free Entry（4 个 ADAM 席位）生成含 Nonce、<=20 区块挑战与自适应 HashX11KVS 的注册脚本。' },
-    ja: { name: 'PoW マイナー登録ロック (TX_ADAM_POWLOCK)', badge: 'TX_ADAM_POWLOCK • 0 KRISTA Free Entry', desc: 'v2.3.0.0 Free Entry（0 KRISTA・4枠）向けに Nonce・<=20ブロック Challenge・適応型 HashX11KVS の標準スクリプトを生成します。' },
-    ko: { name: 'PoW 채굴자 등록 잠금 (TX_ADAM_POWLOCK)', badge: 'TX_ADAM_POWLOCK • 0 KRISTA Free Entry', desc: 'v2.3.0.0 Free Entry(0 KRISTA, 4석)용 Nonce, <=20블록 챌린지 및 적응형 HashX11KVS 표준 스크립트를 생성합니다.' }
+    es: { name: 'Bloqueo de Registro PoW (TX_ADAM_POWLOCK)', badge: 'TX_ADAM_POWLOCK • 0 KRISTA Free Entry', desc: 'Compila script CScript PoW con Nonce 4B LE, Challenge <=20 bloques y HashX11KVS adaptativo (v2.3.1.0: 5 puestos Free Entry 0 KRISTA, tope 150; 10 KRISTA obsoleto).' },
+    fr: { name: 'Verrou d’Enregistrement PoW (TX_ADAM_POWLOCK)', badge: 'TX_ADAM_POWLOCK • 0 KRISTA Free Entry', desc: 'Compile un script PoW standard avec Nonce 4o LE, Challenge <=20 blocs et HashX11KVS adaptatif (v2.3.1.0 : 5 sièges Free Entry 0 KRISTA, plafond 150).' },
+    de: { name: 'PoW-Miner-Registrierung (TX_ADAM_POWLOCK)', badge: 'TX_ADAM_POWLOCK • 0 KRISTA Free Entry', desc: 'Erzeugt ein Standard-PoW-Script mit 4B LE-Nonce, Challenge (<=20 Blöcke) und adaptivem HashX11KVS (v2.3.1.0: 5 Free-Entry-Plätze mit 0 KRISTA, Limit 150).' },
+    ru: { name: 'PoW-регистрация майнера (TX_ADAM_POWLOCK)', badge: 'TX_ADAM_POWLOCK • 0 KRISTA Free Entry', desc: 'Компилирует PoW-скрипт с 4Б LE Nonce, Challenge <=20 блоков и адаптивным HashX11KVS (v2.3.1.0: 5 мест Free Entry 0 KRISTA, лимит 150).' },
+    zh: { name: 'PoW 矿工注册锁定 (TX_ADAM_POWLOCK)', badge: 'TX_ADAM_POWLOCK • 0 KRISTA Free Entry', desc: '为 v2.3.1.0 永久 0 KRISTA Free Entry（5 个 ADAM 席位，上限 150）生成含 Nonce、<=20 区块挑战与自适应 HashX11KVS 的注册脚本。' },
+    ja: { name: 'PoW マイナー登録ロック (TX_ADAM_POWLOCK)', badge: 'TX_ADAM_POWLOCK • 0 KRISTA Free Entry', desc: 'v2.3.1.0 Free Entry（0 KRISTA・5枠・上限150）向けに Nonce・<=20ブロック Challenge・適応型 HashX11KVS の標準スクリプトを生成します。' },
+    ko: { name: 'PoW 채굴자 등록 잠금 (TX_ADAM_POWLOCK)', badge: 'TX_ADAM_POWLOCK • 0 KRISTA Free Entry', desc: 'v2.3.1.0 Free Entry(0 KRISTA, 5석, 상한 150)용 Nonce, <=20블록 챌린지 및 적응형 HashX11KVS 표준 스크립트를 생성합니다.' }
   },
   'standard-p2pkh': {
     es: { name: 'Bloqueo Estándar por Resumen de Clave (P2PKH)', badge: 'Patrón Base L-1', desc: 'Registra solo el resumen HASH160 de 20 bytes de la clave pública hasta el momento del gasto.' },

@@ -920,9 +920,9 @@ describe('11. KristaTech Core v1.6.0.0 (Protocol 70984) Sync & Consensus Hardeni
     assert.ok(codes.includes('MINER_UNCOMPRESSED_PUBKEY'))
   })
 
-  it('tracks KRISTA v2.3.0.0 protocol version & removes fictional 0xb4/0xb5 opcode claims from guides', () => {
-    assert.equal(KRISTA_PROTOCOL_VERSION, 71008)
-    assert.equal(KRISTA_CORE_SUBVERSION, '/KristaTech Core:2.3.0/')
+  it('tracks KRISTA v2.3.1.0 protocol version & removes fictional 0xb4/0xb5 opcode claims from guides', () => {
+    assert.equal(KRISTA_PROTOCOL_VERSION, 71009)
+    assert.equal(KRISTA_CORE_SUBVERSION, '/KristaTech Core:2.3.1/')
 
     const guideJson = JSON.stringify(SERVICE_HOWTO_GUIDES)
     assert.equal(guideJson.includes('OP_COINLOCKMINER'), false)
@@ -1117,7 +1117,7 @@ describe('12. KristaTech Core v1.6.0.0+ Faz 2/3 Hardening, BIP-342 Tapscript & K
     assert.equal(dmsRes.taproot.spendable, true)
     assert.equal(dmsRes.recommendedAddressType, 'taproot')
 
-    // v2.3.0.0: multi-signature automatically compiles to Tapscript OP_CHECKSIGADD for P2TR while keeping legacy OP_CHECKMULTISIG in scriptHex
+    // v2.3.1.0: multi-signature automatically compiles to Tapscript OP_CHECKSIGADD for P2TR while keeping legacy OP_CHECKMULTISIG in scriptHex
     const boardJson = applyTemplateParams('board-multisig', {})
     const boardRes = compileMescal(boardJson, 'testnet')
     assert.equal(boardRes.valid, true, boardRes.error)
@@ -1181,7 +1181,7 @@ describe('12. KristaTech Core v1.6.0.0+ Faz 2/3 Hardening, BIP-342 Tapscript & K
     }
   })
 
-  it('exposes consolidated v2.3.0.0 3-gate upgrade schedule (ModelD, ADAM Quorum Enforcement, Treasury Governance) with zero spork references', () => {
+  it('exposes consolidated v2.3.1.0 3-gate upgrade schedule (ModelD, ADAM Quorum Enforcement, Treasury Governance) with zero spork references', () => {
     for (const net of ['mainnet', 'testnet', 'regtest'] as const) {
       const gates = KRISTA_CONSENSUS_UPGRADES_DEFAULT[net]
       const byName = new Map(gates.map(g => [g.name, g]))
@@ -1549,7 +1549,7 @@ describe('MESCAL V4 Hardening, BIP-341 Tapscript ECDSA & @noble/curves migration
     assert.equal(dupElseRes.valid, false)
     assert.equal(dupElseRes.error, 'Duplicate OP_ELSE in MESCAL contract')
 
-    // Consolidated v2.3.0.0 upgrade gates in KRISTA_CONSENSUS_UPGRADES_DEFAULT
+    // Consolidated v2.3.1.0 upgrade gates in KRISTA_CONSENSUS_UPGRADES_DEFAULT
     for (const net of ['mainnet', 'testnet', 'regtest'] as const) {
       const byName = new Map(KRISTA_CONSENSUS_UPGRADES_DEFAULT[net].map(g => [g.name, g]))
       assert.equal(byName.get('ModelD')?.activationHeight, 200, `Expected ModelD=200 on ${net}`)
@@ -1559,7 +1559,7 @@ describe('MESCAL V4 Hardening, BIP-341 Tapscript ECDSA & @noble/curves migration
   })
 })
 
-describe('14. KristaTech Core v2.3.0.0 (Protocol 71008) — Tapscript OP_CHECKSIGADD, Native SegWit Witness Taproot & Bare MESCAL Policy', () => {
+describe('14. KristaTech Core v2.3.1.0 (Protocol 71009) — Tapscript OP_CHECKSIGADD, Native SegWit Witness Taproot & Bare MESCAL Policy', () => {
   it('compiles & decompiles Tapscript multi-signature (OP_CHECKSIGADD + OP_NUMEQUAL) with x-only and compressed keys', () => {
     const aliceX = DEMO_KEYS.alicePub.slice(2)
     const bobX = DEMO_KEYS.bobPub.slice(2)

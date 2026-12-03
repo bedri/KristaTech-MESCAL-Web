@@ -907,8 +907,8 @@
                   <span class="leading-relaxed">
                     {{
                       locale === 'tr'
-                        ? 'Kontrat açıkça "target": "legacy" belirttiği veya Tapscript yaprağı >520 bayt sınırını aştığı için Taproot (P2TR) ile harcanamaz. Fonlama ve harcama için aşağıdaki Legacy P2SH adresini kullanın (multi-signature <=520B betikleri v2.3.0.0’da OP_CHECKSIGADD ile otomatik Taproot uyumludur).'
-                        : 'Under BIP-342 Tapscript rules (explicit target:"legacy" or >520B leaf limit), this contract is not Taproot-spendable. Fund and spend using Legacy P2SH below (<=520B multi-signature scripts automatically use Taproot OP_CHECKSIGADD in v2.3.0.0).'
+                        ? 'Kontrat açıkça "target": "legacy" belirttiği veya Tapscript yaprağı >520 bayt sınırını aştığı için Taproot (P2TR) ile harcanamaz. Fonlama ve harcama için aşağıdaki Legacy P2SH adresini kullanın (multi-signature <=520B betikleri v2.3.1.0’da OP_CHECKSIGADD ile otomatik Taproot uyumludur).'
+                        : 'Under BIP-342 Tapscript rules (explicit target:"legacy" or >520B leaf limit), this contract is not Taproot-spendable. Fund and spend using Legacy P2SH below (<=520B multi-signature scripts automatically use Taproot OP_CHECKSIGADD in v2.3.1.0).'
                     }}
                   </span>
                 </div>
@@ -2031,18 +2031,18 @@
             </div>
           </div>
 
-          <!-- KristaTech Core v2.3.0.0 (Protocol 71008) Consensus & Hardening Reference -->
+          <!-- KristaTech Core v2.3.1.0 (Protocol 71009) Consensus & Hardening Reference -->
           <div class="krista-card p-5 space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-card)] pb-2.5">
               <h2 class="text-sm font-extrabold">
                 {{
                   locale === 'tr'
-                    ? 'KristaTech Core v2.3.0.0 (Protokol 71008) L-1 Konsensüs & Ekonomi Referansı'
-                    : 'KristaTech Core v2.3.0.0 (Protocol 71008) L-1 Consensus & Tokenomics Reference'
+                    ? 'KristaTech Core v2.3.1.0 (Protokol 71009) L-1 Konsensüs & Ekonomi Referansı'
+                    : 'KristaTech Core v2.3.1.0 (Protocol 71009) L-1 Consensus & Tokenomics Reference'
                 }}
               </h2>
               <span class="px-2 py-0.5 rounded-lg text-[10px] font-mono font-bold bg-[#7695CD]/15 text-[#7695CD]">
-                Proto 71008 • SegWit + BIP-350
+                Proto 71009 • SegWit + BIP-350
               </span>
             </div>
 
@@ -2054,21 +2054,21 @@
                 <p class="text-[11px] text-[var(--text-muted)] leading-relaxed">
                   {{
                     locale === 'tr'
-                      ? 'Masternode’lar (4.200 KRISTA; KTDIP3 wallet.dat mnmeta) ADAM madencilik komitesi dışında yalnızca LLMQ (4/5–11/15) ve Koord. görevi görür. #200 ModelD ile 10 koltuklu ADAM komitesi: 6 Coin-Lock (250 KRISTA) + 4 Free Entry (0 KRISTA); eşik 5→3 Mainnet/Regtest, 3 Testnet.'
-                      : 'Masternodes (4,200 KRISTA; KTDIP3 wallet.dat mnmeta) handle LLMQ (4/5–11/15) & Coordinator duties outside the ADAM committee. #200 ModelD 10-seat ADAM committee: 6 Coin-Lock (250 KRISTA) + 4 Free Entry (0 KRISTA); quorum threshold 5->3 Mainnet/Regtest, 3 Testnet.'
+                      ? 'Masternode’lar (4.200 KRISTA; KTDIP3 wallet.dat mnmeta) ADAM madencilik komitesi dışında yalnızca LLMQ (4/5–11/15) ve Koord. görevi görür. #200 ModelD ile 10 koltuklu ADAM komitesi: 5 Coin-Lock (250 KRISTA) + 5 Free Entry (0 KRISTA); eşik 5→3 Mainnet/Regtest, 3 Testnet.'
+                      : 'Masternodes (4,200 KRISTA; KTDIP3 wallet.dat mnmeta) handle LLMQ (4/5–11/15) & Coordinator duties outside the ADAM committee. #200 ModelD 10-seat ADAM committee: 5 Coin-Lock (250 KRISTA) + 5 Free Entry (0 KRISTA); quorum threshold 5->3 Mainnet/Regtest, 3 Testnet.'
                   }}
                 </p>
               </div>
 
               <div class="krista-elevated p-3 space-y-1">
                 <div class="font-bold text-[#7695CD]">
-                  {{ locale === 'tr' ? 'Ekonomi: Model D 50/30/20 & KTIP-0015 rewarddb' : 'Tokenomics: Model D 50/30/20 & KTIP-0015 rewarddb' }}
+                  {{ locale === 'tr' ? 'Ekonomi: Model D 45/35/20 & KTIP-0015 rewarddb' : 'Tokenomics: Model D 45/35/20 & KTIP-0015 rewarddb' }}
                 </div>
                 <p class="text-[11px] text-[var(--text-muted)] leading-relaxed">
                   {{
                     locale === 'tr'
-                      ? '210M tavan, 0 premine, 17 KRISTA (-%2,15/90g), %93 net + %7 240-blok Hazine. Model D: %10 Pasif MN / %40 İmzacı LLMQ (lag-1 "KTLQ" makbuzu) / %30 ADAM (%3,00/koltuk) / %20 Üretici (%17 Staker PoL 1x–3x + %3 Koord.). KTIP-0015 rewarddb: 4,20 KRISTA oto-ödeme, 24s (2.880 blk) hareketsizlik ödemesi, 90g "KTBRN" toz temizliği.'
-                      : '210M cap, 0 premine, 17 KRISTA (-2.15%/90d), 93% net + 7% 240-blk Treasury. Model D: 10% Passive MN / 40% Signer LLMQ (lag-1 "KTLQ" receipt) / 30% ADAM (3.00%/seat) / 20% Producer (17% Staker PoL 1x–3x + 3% Coord). KTIP-0015 rewarddb: 4.20 KRISTA auto-flush, 24h (2,880 blk) inactivity flush, 90d "KTBRN" dust prune.'
+                      ? '210M tavan, 0 premine, 17 KRISTA (-%2,15/90g), %93 net + %7 240-blok Hazine. Model D: %10 Pasif MN / %35 İmzacı LLMQ (M < 25 iken M/25 kademeli geçiş, lag-1 "KTLQ" makbuzu) / %35+ ADAM (%3,50/koltuk denge) / %20 Üretici (%17 Staker PoL 1x–3x + %3 Koord.). KTIP-0015 rewarddb: 4,20 KRISTA oto-ödeme, 24s (2.880 blk) hareketsizlik ödemesi, 90g "KTBRN" toz temizliği.'
+                      : '210M cap, 0 premine, 17 KRISTA (-2.15%/90d), 93% net + 7% 240-blk Treasury. Model D: 10% Passive MN / 35% Signer LLMQ (M/25 ramp when M < 25, lag-1 "KTLQ" receipt) / 35%+ ADAM (3.50%/seat steady-state) / 20% Producer (17% Staker PoL 1x–3x + 3% Coord). KTIP-0015 rewarddb: 4.20 KRISTA auto-flush, 24h (2,880 blk) inactivity flush, 90d "KTBRN" dust prune.'
                   }}
                 </p>
               </div>
@@ -2080,8 +2080,8 @@
                 <p class="text-[11px] text-[var(--text-muted)] leading-relaxed">
                   {{
                     locale === 'tr'
-                      ? '33B sıkıştırılmış PK (02/03 = PKH), <500M blok CLTV (Coin-Lock +2880..+5760, 100-blok UTXO), opsiyonel V4 BLS öneki (<48B> <96B> OP_2DROP). Free Entry (0 KRISTA): 15–19b Mainnet / 12–16b Testnet / 8–12b Regtest, 20-blok Challenge tazeliği, 240-blok kira, tavan 240. 10 KRISTA Fonlu PoW-Lock kaldırılmıştır (bad-txns-powlock-deprecated).'
-                      : '33B compressed PK (02/03 = PKH), <500M block CLTV (Coin-Lock +2880..+5760, 100-conf), optional V4 BLS (<48B> <96B> OP_2DROP). Free Entry (0 KRISTA): 15–19b Mainnet / 12–16b Testnet / 8–12b Regtest, 20-blk challenge, 240-blk lease, cap 240. 10 KRISTA PoW-Lock deprecated (bad-txns-powlock-deprecated).'
+                      ? '33B sıkıştırılmış PK (02/03 = PKH), <500M blok CLTV (Coin-Lock +2880..+5760, 100-blok UTXO), opsiyonel V4 BLS öneki (<48B> <96B> OP_2DROP). Free Entry (0 KRISTA): 15–19b Mainnet / 12–16b Testnet / 8–12b Regtest, 20-blok Challenge tazeliği, 240-blok kira, tavan 150. 10 KRISTA Fonlu PoW-Lock kaldırılmıştır (bad-txns-powlock-deprecated).'
+                      : '33B compressed PK (02/03 = PKH), <500M block CLTV (Coin-Lock +2880..+5760, 100-conf), optional V4 BLS (<48B> <96B> OP_2DROP). Free Entry (0 KRISTA): 15–19b Mainnet / 12–16b Testnet / 8–12b Regtest, 20-blk challenge, 240-blk lease, cap 150. 10 KRISTA PoW-Lock deprecated (bad-txns-powlock-deprecated).'
                   }}
                 </p>
               </div>
