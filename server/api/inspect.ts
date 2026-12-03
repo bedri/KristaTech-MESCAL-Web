@@ -23,7 +23,7 @@ export default defineEventHandler(async event => {
   const body = event.method === 'POST' ? await readBody(event) : getQuery(event)
   const rawQuery = String(body?.query || '').trim()
   const network: NetworkType =
-    body?.network === 'mainnet' ? 'mainnet' : body?.network === 'regtest' ? 'regtest' : 'testnet'
+    body?.network === 'testnet' ? 'testnet' : body?.network === 'regtest' ? 'regtest' : 'mainnet'
 
   if (!rawQuery) {
     throw createError({
@@ -34,9 +34,9 @@ export default defineEventHandler(async event => {
 
   const telemetry = await getNodeTelemetry(network)
   const currentUnixTime = Math.floor(Date.now() / 1000)
-  const currentBlockHeight = telemetry.blocks || 185420
+  const currentBlockHeight = telemetry.blocks || 0
 
-  const trackedList = getTrackedContracts()
+  const trackedList = getTrackedContracts(network)
 
   // 1. Check if query matches a tracked contract by ID, TXID, P2TR address, P2SH address, or scriptHex
   let queryTxid = rawQuery
@@ -88,6 +88,7 @@ export default defineEventHandler(async event => {
           const scriptBuf = Buffer.from(decompiled.scriptHex, 'hex')
           return {
             found: true,
+            telemetryOnline: telemetry.online,
             source: 'onchain-rpc',
             txid: queryTxid,
             vout: voutIdx,
@@ -112,12 +113,13 @@ export default defineEventHandler(async event => {
     const decompiled = decompileMescal(matchedTracked.scriptHex)
     return {
       found: true,
+      telemetryOnline: telemetry.online,
       source: 'registry',
       contractId: matchedTracked.id,
       txid: matchedTracked.txid || null,
       vout: matchedTracked.vout ?? 0,
       amountKrista: matchedTracked.amountKrista,
-      confirmations: telemetry.online ? 12 : 6,
+      confirmations: telemetry.online ? 12 : 0,
       unspent: matchedTracked.status !== 'spent',
       title: matchedTracked.title,
       category: matchedTracked.category,
@@ -137,6 +139,7 @@ export default defineEventHandler(async event => {
       const scriptBuf = Buffer.from(decompiled.scriptHex, 'hex')
       return {
         found: true,
+        telemetryOnline: telemetry.online,
         source: 'raw-script',
         txid: null,
         vout: 0,
@@ -156,6 +159,7 @@ export default defineEventHandler(async event => {
 
   return {
     found: false,
+    telemetryOnline: telemetry.online,
     error:
       'Girilen TXID, Kontrat Adresi veya Script Hex için geçerli bir MESCAL kontratı bulunamadı. Lütfen geçerli bir CScript Hex, Taproot/P2SH adresi veya kayıtlı Kontrat TXID girin.'
   }

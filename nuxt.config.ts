@@ -3,7 +3,7 @@ import { lucideLocalCollection } from './app/utils/lucide-collection'
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
-  devtools: { enabled: true },
+  devtools: { enabled: false },
   modules: [
     '@nuxt/ui'
   ],
@@ -58,8 +58,8 @@ export default defineNuxtConfig({
   runtimeConfig: {
     kristaRpcHost: '127.0.0.1',
     kristaRpcPort: '',
-    kristaRpcUser: 'kristarpc',
-    kristaRpcPassword: 'kristapassword',
+    kristaRpcUser: '',
+    kristaRpcPassword: '',
     kristaMainnetRpcHost: '',
     kristaMainnetRpcPort: '',
     kristaMainnetRpcUser: '',
@@ -72,7 +72,12 @@ export default defineNuxtConfig({
         'X-Content-Type-Options': 'nosniff',
         'X-Frame-Options': 'SAMEORIGIN',
         'Referrer-Policy': 'strict-origin-when-cross-origin',
-        'Permissions-Policy': 'camera=(), microphone=(), geolocation=()'
+        'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+        'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
+        'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',
+        'Cross-Origin-Resource-Policy': 'same-origin',
+        'Content-Security-Policy':
+          "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
       }
     }
   },

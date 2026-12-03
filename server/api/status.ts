@@ -5,17 +5,17 @@ import { getTrackedContracts, getStudioActivities } from '../utils/store'
 export default defineEventHandler(async event => {
   const query = getQuery(event)
   const network: NetworkType =
-    query.network === 'mainnet' ? 'mainnet' : query.network === 'regtest' ? 'regtest' : 'testnet'
+    query.network === 'testnet' ? 'testnet' : query.network === 'regtest' ? 'regtest' : 'mainnet'
 
   const telemetry = await getNodeTelemetry(network)
-  const contracts = getTrackedContracts()
+  const contracts = getTrackedContracts(network)
   const activities = getStudioActivities()
 
   return {
     network,
     telemetry,
     studio: {
-      version: '1.0.0',
+      version: '2.0.0',
       engineMode: telemetry.online ? 'hybrid-rpc-live' : 'built-in-l1-compiler',
       templateCount: MESCAL_TEMPLATES.length,
       supportedBasicRoles: 16,

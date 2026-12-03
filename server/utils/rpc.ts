@@ -1,3 +1,6 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { request as httpRequest } from 'node:http'
 
 export type KristaNetwork = 'testnet' | 'mainnet' | 'regtest'
@@ -90,25 +93,75 @@ export const DEFAULT_KRISTA_RPC_PORTS: Record<KristaNetwork, string> = {
   regtest: '27929'
 }
 
+const CONF_CACHE_TTL_MS = 30_000
+let cachedConfValues: Record<string, string> | null = null
+let cachedConfPath = ''
+let cachedConfExpiresAt = 0
+
+function readKristaConfCached(): Record<string, string> {
+  const confPath =
+    process.env.KRISTA_CONF_PATH || path.join(os.homedir(), '.kristatech', 'kristatech.conf')
+  const now = Date.now()
+  if (cachedConfValues && cachedConfPath === confPath && now < cachedConfExpiresAt) {
+    return cachedConfValues
+  }
+  const parsed: Record<string, string> = {}
+  try {
+    if (confPath !== '/dev/null' && fs.existsSync(confPath)) {
+      const content = fs.readFileSync(confPath, 'utf8')
+      for (const line of content.split(/\r?\n/)) {
+        const trimmed = line.trim()
+        if (!trimmed || trimmed.startsWith('#')) continue
+        const eqIdx = trimmed.indexOf('=')
+        if (eqIdx > 0) {
+          parsed[trimmed.slice(0, eqIdx).trim()] = trimmed.slice(eqIdx + 1).trim()
+        }
+      }
+    }
+  } catch {
+    // Ignore unreadable config file; env/runtimeConfig may still supply credentials
+  }
+  cachedConfValues = parsed
+  cachedConfPath = confPath
+  cachedConfExpiresAt = now + CONF_CACHE_TTL_MS
+  return parsed
+}
+
 export function getRpcConfig(network: KristaNetwork): RpcConnectionConfig {
   const config: Record<string, any> =
     typeof useRuntimeConfig === 'function' ? useRuntimeConfig() : {}
 
+  const conf = readKristaConfCached()
+  const confNetwork: KristaNetwork =
+    conf.regtest === '1' ? 'regtest' : conf.testnet === '1' ? 'testnet' : 'mainnet'
+
   const defaultHost = String(config.kristaRpcHost || process.env.NUXT_KRISTA_RPC_HOST || '127.0.0.1').trim()
   const sharedPort = String(config.kristaRpcPort || process.env.NUXT_KRISTA_RPC_PORT || '').trim()
-  const defaultUser = String(config.kristaRpcUser || process.env.NUXT_KRISTA_RPC_USER || 'kristarpc').trim()
-  const defaultPassword = String(config.kristaRpcPassword || process.env.NUXT_KRISTA_RPC_PASSWORD || 'kristapassword').trim()
+  const defaultUser = String(config.kristaRpcUser || process.env.NUXT_KRISTA_RPC_USER || '').trim()
+  const defaultPassword = String(config.kristaRpcPassword || process.env.NUXT_KRISTA_RPC_PASSWORD || '').trim()
 
   if (network === 'mainnet') {
-    const host = String(config.kristaMainnetRpcHost || process.env.NUXT_KRISTA_MAINNET_RPC_HOST || defaultHost).trim()
+    const confHost = confNetwork === 'mainnet' ? conf.rpcconnect || '' : ''
+    const confPort = confNetwork === 'mainnet' ? conf.rpcport || '' : ''
+    const confUser = confNetwork === 'mainnet' ? conf.rpcuser || '' : ''
+    const confPass = confNetwork === 'mainnet' ? conf.rpcpassword || '' : ''
+
+    const host = String(
+      config.kristaMainnetRpcHost || process.env.NUXT_KRISTA_MAINNET_RPC_HOST || defaultHost || confHost || '127.0.0.1'
+    ).trim()
     const port = String(
       config.kristaMainnetRpcPort ||
         process.env.NUXT_KRISTA_MAINNET_RPC_PORT ||
         sharedPort ||
+        confPort ||
         DEFAULT_KRISTA_RPC_PORTS.mainnet
     ).trim()
-    const user = String(config.kristaMainnetRpcUser || process.env.NUXT_KRISTA_MAINNET_RPC_USER || defaultUser).trim()
-    const password = String(config.kristaMainnetRpcPassword || process.env.NUXT_KRISTA_MAINNET_RPC_PASSWORD || defaultPassword).trim()
+    const user = String(
+      config.kristaMainnetRpcUser || process.env.NUXT_KRISTA_MAINNET_RPC_USER || defaultUser || confUser
+    ).trim()
+    const password = String(
+      config.kristaMainnetRpcPassword || process.env.NUXT_KRISTA_MAINNET_RPC_PASSWORD || defaultPassword || confPass
+    ).trim()
 
     return {
       host,
@@ -120,14 +173,16 @@ export function getRpcConfig(network: KristaNetwork): RpcConnectionConfig {
   }
 
   if (network === 'regtest') {
+    const confUser = confNetwork === 'regtest' ? conf.rpcuser || '' : ''
+    const confPass = confNetwork === 'regtest' ? conf.rpcpassword || '' : ''
     const host = String(process.env.NUXT_KRISTA_REGTEST_RPC_HOST || process.env.NUXT_KRISTA_TESTNET_RPC_HOST || defaultHost).trim()
     const port = String(
       process.env.NUXT_KRISTA_REGTEST_RPC_PORT ||
         sharedPort ||
         DEFAULT_KRISTA_RPC_PORTS.regtest
     ).trim()
-    const user = String(process.env.NUXT_KRISTA_REGTEST_RPC_USER || process.env.NUXT_KRISTA_TESTNET_RPC_USER || defaultUser).trim()
-    const password = String(process.env.NUXT_KRISTA_REGTEST_RPC_PASSWORD || process.env.NUXT_KRISTA_TESTNET_RPC_PASSWORD || defaultPassword).trim()
+    const user = String(process.env.NUXT_KRISTA_REGTEST_RPC_USER || process.env.NUXT_KRISTA_TESTNET_RPC_USER || defaultUser || confUser).trim()
+    const password = String(process.env.NUXT_KRISTA_REGTEST_RPC_PASSWORD || process.env.NUXT_KRISTA_TESTNET_RPC_PASSWORD || defaultPassword || confPass).trim()
 
     return {
       host,
@@ -138,14 +193,16 @@ export function getRpcConfig(network: KristaNetwork): RpcConnectionConfig {
     }
   }
 
+  const confUser = confNetwork === 'testnet' ? conf.rpcuser || '' : ''
+  const confPass = confNetwork === 'testnet' ? conf.rpcpassword || '' : ''
   const host = String(process.env.NUXT_KRISTA_TESTNET_RPC_HOST || defaultHost).trim()
   const port = String(
     process.env.NUXT_KRISTA_TESTNET_RPC_PORT ||
       sharedPort ||
       DEFAULT_KRISTA_RPC_PORTS.testnet
   ).trim()
-  const user = String(process.env.NUXT_KRISTA_TESTNET_RPC_USER || defaultUser).trim()
-  const password = String(process.env.NUXT_KRISTA_TESTNET_RPC_PASSWORD || defaultPassword).trim()
+  const user = String(process.env.NUXT_KRISTA_TESTNET_RPC_USER || defaultUser || confUser).trim()
+  const password = String(process.env.NUXT_KRISTA_TESTNET_RPC_PASSWORD || defaultPassword || confPass).trim()
 
   return {
     host,
@@ -418,7 +475,7 @@ export async function fetchNetworkNodeStatus(network: KristaNetwork): Promise<Ne
 export async function callRpcSafe<T = any>(
   method: string,
   params: any[] = [],
-  network: NetworkType = 'testnet'
+  network: NetworkType = 'mainnet'
 ): Promise<{ ok: boolean; result?: T; error?: string }> {
   try {
     const result = await callKristaRpc<T>(network, method, params, 2500)
@@ -428,7 +485,7 @@ export async function callRpcSafe<T = any>(
   }
 }
 
-export async function getNodeTelemetry(network: NetworkType = 'testnet') {
+export async function getNodeTelemetry(network: NetworkType = 'mainnet') {
   const status = await fetchNetworkNodeStatus(network)
   return {
     ...status,

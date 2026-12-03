@@ -39,7 +39,7 @@ export default defineEventHandler(async event => {
   if (event.method === 'GET') {
     const query = getQuery(event)
     const network: NetworkType =
-      query.network === 'mainnet' ? 'mainnet' : query.network === 'regtest' ? 'regtest' : 'testnet'
+      query.network === 'testnet' ? 'testnet' : query.network === 'regtest' ? 'regtest' : 'mainnet'
     return {
       contracts: getTrackedContracts(network),
       activities: getStudioActivities()
@@ -49,7 +49,7 @@ export default defineEventHandler(async event => {
   const body = await readBody(event)
   const action = String(body?.action || 'save')
   const network: NetworkType =
-    body?.network === 'mainnet' ? 'mainnet' : body?.network === 'regtest' ? 'regtest' : 'testnet'
+    body?.network === 'testnet' ? 'testnet' : body?.network === 'regtest' ? 'regtest' : 'mainnet'
 
   if (action === 'save') {
     const title = String(body?.title || 'Yeni MESCAL Kontratı').trim().slice(0, 160)
@@ -77,19 +77,17 @@ export default defineEventHandler(async event => {
       })
     }
 
-    let status: 'ready' | 'funded' | 'timelocked' | 'spent' = compiled.summary.hasTimeLock
+    const status: 'ready' | 'funded' | 'timelocked' | 'spent' = compiled.summary.hasTimeLock
       ? 'timelocked'
-      : 'ready'
+      : txid
+        ? 'funded'
+        : 'ready'
 
-    // If user requested live RPC funding to the Taproot or P2SH contract address
-    if (body?.fundViaRpc && isRpcBroadcastAllowed()) {
-      const targetAddr =
-        body?.useP2sh || !compiled.taproot.spendable ? compiled.p2shAddress : compiled.taproot.address
-      const sendRes = await callRpcSafe<string>('sendtoaddress', [targetAddr, amountKrista], network)
-      if (sendRes.ok && sendRes.result && isValidTxid(sendRes.result)) {
-        txid = sendRes.result
-        status = 'funded'
-      }
+    if (body?.fundViaRpc) {
+      throw createError({
+        statusCode: 403,
+        statusMessage: 'Anonymous server hot-wallet funding is disabled for security.'
+      })
     }
 
     const saved = saveTrackedContract({
@@ -172,8 +170,17 @@ export default defineEventHandler(async event => {
     const rawInternalPubkeyHex = String(body?.internalPubkeyHex || DEFAULT_TAPROOT_INTERNAL_KEY).trim().replace(/^0x/i, '')
     const cleanInternalPubkeyHex = rawInternalPubkeyHex && isHex(rawInternalPubkeyHex) ? rawInternalPubkeyHex : DEFAULT_TAPROOT_INTERNAL_KEY
 
+    if (
+      (typeof body?.privateKeyWif === 'string' && body.privateKeyWif.trim() !== '') ||
+      (typeof body?.privateKeyWifOrHex === 'string' && body.privateKeyWifOrHex.trim() !== '')
+    ) {
+      throw createError({
+        statusCode: 400,
+        statusMessage: 'Private keys must never be sent to the server. Sign the sighash locally in the browser.'
+      })
+    }
+
     const appendTaprootScriptPath = body?.appendTaprootScriptPath !== false
-    const privateKeyWif = String(body?.privateKeyWif || '').trim()
     const signatureScheme = body?.signatureScheme === 'schnorr' ? 'schnorr' : 'ecdsa'
 
     const stackItems: UnlockStackItem[] = Array.isArray(body?.stackItems)
@@ -192,7 +199,6 @@ export default defineEventHandler(async event => {
       controlBlockHex: cleanControlBlockHex,
       internalPubkeyHex: cleanInternalPubkeyHex,
       appendTaprootScriptPath,
-      privateKeyWif,
       signatureScheme,
       stackItems,
       network
@@ -222,20 +228,28 @@ export default defineEventHandler(async event => {
       : null
     const prevTxsJson = JSON.stringify(prevTxEntry ? [prevTxEntry] : [])
 
-    let rpcRawTxHex: string | null = signedResult.signedRawTxHex || null
+    const rawSignedTxHex = String(body?.rawTxHex || '').trim().replace(/^0x/i, '')
+    const preSignedTxHex = rawSignedTxHex && isHex(rawSignedTxHex) ? rawSignedTxHex : ''
+    const hasClientSignature = stackItems.some(
+      i => i?.type === 'signature' && typeof i.value === 'string' && i.value.trim().length > 0
+    )
+
+    let rpcRawTxHex: string | null = preSignedTxHex || signedResult.signedRawTxHex || null
     let rpcBroadcastTxid: string | null = null
     let rpcError: string | null = signedResult.signingError || null
 
     if (body?.broadcastViaRpc) {
+      const txToBroadcast = preSignedTxHex || (hasClientSignature ? signedResult.signedRawTxHex : '')
       if (!isRpcBroadcastAllowed()) {
         rpcError = 'Canlı RPC yayını güvenlik kilidi nedeniyle devre dışı (NUXT_ALLOW_RPC_BROADCAST=true gereklidir).'
       } else if (!destinationAddress || !isValidKristaAddress(destinationAddress)) {
         rpcError = 'Geçerli bir hedef Krista adresi girilmelidir.'
       } else if (!isValidTxid(rawTxid)) {
         rpcError = 'Geçerli bir 64 karakterlik fonlama TXID girilmelidir.'
-      } else if (signedResult.signatureHex && signedResult.signedRawTxHex) {
-        // Signed locally with WIF/Private Key + MESCAL branch witness + Taproot leafScript & controlBlock
-        const sendRes = await callRpcSafe<string>('sendrawtransaction', [signedResult.signedRawTxHex], network)
+      } else if (!txToBroadcast) {
+        rpcError = 'Tarayıcıda imzalanmış geçerli bir işlem (pre-signed rawTxHex veya imzalı witness stack) gereklidir.'
+      } else {
+        const sendRes = await callRpcSafe<string>('sendrawtransaction', [txToBroadcast], network)
         if (sendRes.ok && sendRes.result) {
           rpcBroadcastTxid = sendRes.result
           if (contractId) {
@@ -243,39 +257,6 @@ export default defineEventHandler(async event => {
           }
         } else {
           rpcError = sendRes.error || 'sendrawtransaction reddedildi'
-        }
-      } else {
-        const createRes = await callRpcSafe<string>(
-          'createrawtransaction',
-          [
-            [{ txid, vout, sequence }],
-            { [destinationAddress]: outputAmountKrista },
-            lockTime
-          ],
-          network
-        )
-        if (createRes.ok && createRes.result) {
-          rpcRawTxHex = createRes.result
-          const signParams: any[] = prevTxEntry
-            ? [rpcRawTxHex, [prevTxEntry]]
-            : [rpcRawTxHex]
-          const signRes = await callRpcSafe<{ hex: string; complete: boolean }>(
-            'signrawtransaction',
-            signParams,
-            network
-          )
-          const finalHex = signRes.ok && signRes.result?.hex ? signRes.result.hex : rpcRawTxHex
-          const sendRes = await callRpcSafe<string>('sendrawtransaction', [finalHex], network)
-          if (sendRes.ok && sendRes.result) {
-            rpcBroadcastTxid = sendRes.result
-            if (contractId) {
-              updateContractStatus(contractId, 'spent', rpcBroadcastTxid)
-            }
-          } else {
-            rpcError = sendRes.error || 'sendrawtransaction reddedildi'
-          }
-        } else {
-          rpcError = createRes.error || 'createrawtransaction başarısız'
         }
       }
     }

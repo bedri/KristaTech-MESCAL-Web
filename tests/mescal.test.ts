@@ -67,6 +67,10 @@ import {
   SERVICE_HOWTO_GUIDES,
   PRACTICAL_RECIPES
 } from '../app/composables/useHowToGuides.ts'
+import {
+  generateClientKeypair,
+  signSighashLocally
+} from '../app/utils/clientCrypto.ts'
 
 describe('1. Cryptographic Primitives & Encoding', () => {
   it('computes SHA-256, HASH256, HASH160, and BIP-340 TaggedHash accurately', () => {
@@ -561,21 +565,19 @@ describe('8. All 24 Institutional Templates & How-To Guide Cross-References', ()
   })
 })
 
-describe('9. Tracked Contracts Store & Network Address Adaptation', () => {
-  it('returns network-adjusted Taproot and P2SH addresses when querying different networks', () => {
+describe('9. Tracked Contracts Store & Network Isolation', () => {
+  it('filters seeded testnet contracts away from mainnet and adapts addresses only for matching network', () => {
     const testnetContracts = getTrackedContracts('testnet')
     const mainnetContracts = getTrackedContracts('mainnet')
-    const regtestContracts = getTrackedContracts('regtest')
 
     assert.ok(testnetContracts.length >= 5)
-    assert.equal(testnetContracts.length, mainnetContracts.length)
-
+    assert.ok(testnetContracts.every((c) => c.network === 'testnet'))
     assert.ok(testnetContracts[0]!.taproot.address.startsWith('tk1p'))
-    assert.ok(mainnetContracts[0]!.taproot.address.startsWith('kt1p'))
-    assert.ok(regtestContracts[0]!.taproot.address.startsWith('ktrt1p'))
-
     assert.ok(/^[89]/.test(testnetContracts[0]!.p2shAddress))
-    assert.ok(mainnetContracts[0]!.p2shAddress.startsWith('7'))
+
+    // Initial store only seeds testnet demo contracts — mainnet must never show relabeled testnet fakes
+    assert.ok(mainnetContracts.every((c) => c.network === 'mainnet'))
+    assert.equal(mainnetContracts.some((c) => c.id === 'ctr-genesis-htlc'), false)
   })
 })
 
@@ -712,13 +714,20 @@ describe('10. C++ Core (kristatechd / kristatech-qt) ↔ Web Studio 5-Point Inte
   })
 
   it('4. uses KristaTech Core default RPC ports (Mainnet: 27979, Testnet: 27919, Regtest: 27929)', () => {
-    assert.equal(DEFAULT_KRISTA_RPC_PORTS.mainnet, '27979')
-    assert.equal(DEFAULT_KRISTA_RPC_PORTS.testnet, '27919')
-    assert.equal(DEFAULT_KRISTA_RPC_PORTS.regtest, '27929')
+    const prevConf = process.env.KRISTA_CONF_PATH
+    process.env.KRISTA_CONF_PATH = '/dev/null'
+    try {
+      assert.equal(DEFAULT_KRISTA_RPC_PORTS.mainnet, '27979')
+      assert.equal(DEFAULT_KRISTA_RPC_PORTS.testnet, '27919')
+      assert.equal(DEFAULT_KRISTA_RPC_PORTS.regtest, '27929')
 
-    assert.equal(getRpcConfig('mainnet').port, '27979')
-    assert.equal(getRpcConfig('testnet').port, '27919')
-    assert.equal(getRpcConfig('regtest').port, '27929')
+      assert.equal(getRpcConfig('mainnet').port, '27979')
+      assert.equal(getRpcConfig('testnet').port, '27919')
+      assert.equal(getRpcConfig('regtest').port, '27929')
+    } finally {
+      if (prevConf === undefined) delete process.env.KRISTA_CONF_PATH
+      else process.env.KRISTA_CONF_PATH = prevConf
+    }
   })
 
   it('5. appends Taproot leafScript + 33-byte controlBlock and signs SignatureHash with WIF/PrivKey in buildAndSignUnlockTransaction', () => {
@@ -1810,5 +1819,63 @@ describe('14. KristaTech Core v2.3.1.0 (Protocol 71009) — Tapscript OP_CHECKSI
     assert.equal(sigHeavy.sigOpCount, 16)
     assert.equal(computeAccurateSigOpCount(Buffer.from(sigHeavy.scriptHex, 'hex')), 16)
     assert.ok(sigHeavy.warnings.some(w => w.code === 'BARE_MESCAL_POLICY_LIMIT'))
+  })
+
+  it('generates browser-local keypairs, signs Taproot/ECDSA sighashes locally, and enforces server key/wallet isolation guards', () => {
+    const kpMain = generateClientKeypair('mainnet')
+    const kpTest = generateClientKeypair('testnet')
+    assert.ok(kpMain.address.startsWith('KT'))
+    assert.ok(kpTest.address.startsWith('kt'))
+    assert.equal(kpMain.publicKeyCompressed.length, 66)
+    assert.equal(kpMain.xOnlyPubkey.length, 64)
+    assert.equal(kpMain.pubkeyHash160.length, 40)
+
+    const compiled = compileMescal(
+      {
+        type: 'contract',
+        target: 'tapscript',
+        actions: [{ type: 'basic', role: 'check-signature-verification', verify: true, pubkey: kpMain.xOnlyPubkey }]
+      },
+      'mainnet'
+    )
+    assert.equal(compiled.valid, true, compiled.error)
+
+    const preview = buildAndSignUnlockTransaction({
+      txid: '8f3e4c91a72d0b6e5c4a19f2e3b8d7c6a5f4e3d2c1b0a9f8e7d6c5b4a3f2e1d0',
+      vout: 0,
+      destinationAddress: compiled.taproot.address,
+      spendAmount: 50,
+      lockTime: 0,
+      leafScriptHex: compiled.scriptHex,
+      appendTaprootScriptPath: true,
+      signatureScheme: 'schnorr',
+      stackItems: [{ type: 'signature', value: '' }],
+      network: 'mainnet'
+    })
+    assert.equal(preview.signatureHex, null)
+
+    const schnorrSig = signSighashLocally(preview.sighashHex, kpMain.wif, 'schnorr')
+    assert.equal(schnorrSig.valid, true)
+    assert.equal(schnorrSig.signatureHex?.length, 128)
+    assert.equal(
+      schnorr.verify(
+        Buffer.from(schnorrSig.signatureHex!, 'hex'),
+        Buffer.from(preview.sighashHex, 'hex'),
+        Buffer.from(kpMain.xOnlyPubkey, 'hex')
+      ),
+      true
+    )
+
+    const ecdsaSig = signSighashLocally(preview.sighashHex, kpMain.privateKeyHex, 'ecdsa')
+    assert.equal(ecdsaSig.valid, true)
+    assert.ok(ecdsaSig.signatureHex!.endsWith('01'))
+
+    // Verify server API handlers enforce keypair 410 & privateKeyWif 400 rejection & no fundViaRpc
+    const here = dirname(fileURLToPath(import.meta.url))
+    const cryptoApiSrc = readFileSync(resolve(here, '../server/api/crypto.ts'), 'utf8')
+    const contractsApiSrc = readFileSync(resolve(here, '../server/api/contracts.ts'), 'utf8')
+    assert.ok(cryptoApiSrc.includes('statusCode: 410'))
+    assert.ok(contractsApiSrc.includes('Private keys must never be sent to the server'))
+    assert.equal(contractsApiSrc.includes('sendtoaddress'), false)
   })
 })

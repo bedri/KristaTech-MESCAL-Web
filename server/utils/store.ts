@@ -169,7 +169,7 @@ function loadStore(): StoreData {
       {
         id: 'act-init-1',
         type: 'compile',
-        title: 'MESCAL v1.0.0 L-1 Derleyici ve Taproot (P2TR) Motoru Başlatıldı',
+        title: 'MESCAL v2 L-1 Derleyici ve Taproot (P2TR) Motoru Başlatıldı',
         network: 'testnet',
         timestamp: new Date().toISOString()
       }
@@ -192,7 +192,8 @@ function saveStore(data: StoreData) {
 
 export function getTrackedContracts(network?: NetworkType): TrackedMescalContract[] {
   const store = loadStore()
-  return store.contracts.map((c) => {
+  const filtered = network ? store.contracts.filter((c) => c.network === network) : store.contracts
+  return filtered.map((c) => {
     if (!c.scriptHex) return c
     const targetNet = network || c.network
     try {

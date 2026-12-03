@@ -1534,7 +1534,7 @@
                       }}
                     </span>
                   </label>
-                  <div class="flex flex-wrap items-center gap-1">
+                  <div v-if="selectedNetwork !== 'mainnet'" class="flex flex-wrap items-center gap-1">
                     <button
                       v-for="persona in demoPersonas"
                       :key="persona.id"
@@ -1555,14 +1555,24 @@
                   <input
                     id="unlock-privkey-wif"
                     v-model="unlockForm.privateKeyWif"
-                    type="text"
+                    :type="showUnlockPrivkey ? 'text' : 'password'"
+                    autocomplete="off"
+                    spellcheck="false"
                     :placeholder="
                       locale === 'tr'
-                        ? 'WIF (c... / L... / K...) veya 64 karakterlik Private Key Hex girin'
-                        : 'Enter WIF (c... / L... / K...) or 64-char Private Key Hex'
+                        ? 'WIF (c... / L... / K...) veya 64 karakterlik Private Key Hex girin (tarayıcıda kalır)'
+                        : 'Enter WIF (c... / L... / K...) or 64-char Private Key Hex (stays in browser)'
                     "
                     class="mescal-input flex-1 rounded-xl px-3 py-2 text-xs font-mono"
                   />
+                  <button
+                    type="button"
+                    @click="showUnlockPrivkey = !showUnlockPrivkey"
+                    :aria-label="showUnlockPrivkey ? (locale === 'tr' ? 'Özel anahtarı gizle' : 'Hide private key') : (locale === 'tr' ? 'Özel anahtarı göster' : 'Show private key')"
+                    class="px-2.5 py-2 rounded-xl text-xs font-semibold bg-[var(--bg-card)] border border-[var(--border-card)] text-[var(--text-muted)] hover:text-[var(--text-main)] cursor-pointer"
+                  >
+                    {{ showUnlockPrivkey ? (locale === 'tr' ? 'Gizle' : 'Hide') : (locale === 'tr' ? 'Göster' : 'Show') }}
+                  </button>
                   <button
                     v-if="unlockForm.privateKeyWif"
                     type="button"
@@ -1575,8 +1585,8 @@
                 <p class="text-[11px] text-[var(--text-muted)]">
                   {{
                     locale === 'tr'
-                      ? 'Özel anahtar girildiğinde harcama işleminin gerçek SignatureHash (Taproot script-path için BIP-341 TapSighash [tutar + prevScriptPubKey + tapleaf_hash], Legacy P2SH için SIGHASH_ALL) özeti hesaplanır, düşük-S DER imzası üretilir ve imzalı ham işlem (Signed Raw TX) doğrudan hazır hale getirilir.'
-                      : 'When a private key is provided, the real transaction SignatureHash (BIP-341 TapSighash committing to spent amount, prevScriptPubKey & tapleaf_hash for Taproot script-path, or Legacy SIGHASH_ALL for P2SH) is computed, low-S DER-signed, and assembled into a complete Signed Raw TX.'
+                      ? 'Özel anahtarınız sunucuya ASLA gönderilmez: tüm WIF / Hex çözme ve SignatureHash (Taproot BIP-341 TapSighash veya Legacy SIGHASH_ALL) imzalaması yalnızca tarayıcı belleğinizde yerel olarak yapılır.'
+                      : 'Your private key is NEVER sent to the server: WIF/Hex decoding and SignatureHash signing (BIP-341 TapSighash for Taproot script-path, or Legacy SIGHASH_ALL for P2SH) run strictly locally inside your browser.'
                   }}
                 </p>
               </div>
@@ -2006,10 +2016,10 @@
             </div>
           </div>
 
-          <!-- Compact MESCAL v1.0.0 L-1 Opcode Reference Table -->
+          <!-- Compact MESCAL v2 L-1 Opcode Reference Table -->
           <div class="krista-card p-5 space-y-3">
             <h2 class="text-sm font-extrabold">
-              MESCAL v1.0.0 L-1 — {{ t('opcodeTableTitle') }}
+              MESCAL v2 L-1 — {{ t('opcodeTableTitle') }}
             </h2>
             <div class="overflow-x-auto custom-scroll">
               <table class="w-full text-left text-xs border-collapse">
@@ -2417,7 +2427,7 @@
       <footer class="border-t border-[var(--border-card)] bg-[var(--bg-card)]/60 py-3 px-4 sm:px-6 mt-6">
         <div class="max-w-[1360px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
           <div>
-            <strong>KristaTech Coin</strong> • MESCAL v1.0.0 L-1 Smart Contract Studio ({{ currentLanguage.flag }} {{ currentLanguage.name }})
+            <strong>KristaTech Coin</strong> • MESCAL v2 L-1 Smart Contract Studio ({{ currentLanguage.flag }} {{ currentLanguage.name }})
           </div>
           <div class="font-mono">
             BIP-341 Taproot • L-1 On-Chain Security
@@ -2431,6 +2441,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useI18n, type LocaleCode } from '~/composables/useI18n'
+import { generateClientKeypair, signSighashLocally } from '~/utils/clientCrypto'
 import {
   SERVICE_HOWTO_GUIDES,
   PRACTICAL_RECIPES,
@@ -2453,7 +2464,8 @@ const colorMode = useColorMode()
 const isDark = ref(true)
 const isDevMode = ref(false)
 const activeTab = ref<TabId>('builder')
-const selectedNetwork = ref<'testnet' | 'mainnet' | 'regtest'>('testnet')
+const selectedNetwork = ref<'testnet' | 'mainnet' | 'regtest'>('mainnet')
+const showUnlockPrivkey = ref(false)
 const liveAnnouncement = ref('')
 const toastMessage = ref('')
 const isLangMenuOpen = ref(false)
@@ -2709,6 +2721,9 @@ async function loadTemplateFromHowTo(templateId: string) {
 
 function selectNetwork(net: 'testnet' | 'mainnet' | 'regtest') {
   selectedNetwork.value = net
+  if (net === 'mainnet') {
+    unlockForm.value.privateKeyWif = ''
+  }
   refreshAll()
 }
 
@@ -2878,14 +2893,11 @@ function switchCodeSyntax(fmt: 'json' | 'yaml') {
 }
 
 async function fillRandomPubkey(fieldKey: string) {
-  const res = await $fetch<any>('/api/crypto', {
-    method: 'POST',
-    body: { action: 'keypair', network: selectedNetwork.value }
-  })
-  if (res?.keypair?.publicKeyCompressed) {
-    templateParamValues.value[fieldKey] = res.keypair.publicKeyCompressed
+  const kp = generateClientKeypair(selectedNetwork.value)
+  if (kp?.publicKeyCompressed) {
+    templateParamValues.value[fieldKey] = kp.publicKeyCompressed
     await compileFromTemplateParams()
-    announce(`${t('btnGenKey')}: ${res.keypair.publicKeyCompressed.slice(0, 18)}...`)
+    announce(`${t('btnGenKey')}: ${kp.publicKeyCompressed.slice(0, 18)}...`)
   }
 }
 
@@ -3090,25 +3102,26 @@ function loadDecompiledIntoBuilder(contractJson: any) {
 // Unlock / Spend Wizard State
 const unlockForm = ref({
   contractId: '',
-  txid: '8f3e4c91a72d0b6e5c4a19f2e3b8d7c6a5f4e3d2c1b0a9f8e7d6c5b4a3f2e1d0',
+  txid: '',
   vout: 0,
-  spendAmount: 25000,
-  inputAmountSats: 2500000000 as number | undefined,
+  spendAmount: 100,
+  inputAmountSats: undefined as number | undefined,
   prevScriptPubKeyHex: '',
-  destinationAddress: 'tk1p2zffkaxp5py4fdutfdsrt6t6tcrc5ks09rkfd428hlhf4n5q8tqq6dl08y',
+  destinationAddress: '',
   lockTime: 0,
   scriptHex: '',
   controlBlockHex: '',
   appendTaprootScriptPath: true,
-  privateKeyWif: '0000000000000000000000000000000000000000000000000000000000000001',
+  privateKeyWif: '',
   stackItems: [
-    { type: 'signature', value: '3044022079be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f817980220483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b801' },
+    { type: 'signature', value: '' },
     { type: 'preimage_text', value: 'KRISTA2026' }
   ] as Array<{ type: string; value: string }>
 })
 const unlockResult = ref<any>(null)
 
 function applyUnlockPersonaKey(persona: { nameTr: string; nameEn: string; privkeyHex: string }) {
+  if (selectedNetwork.value === 'mainnet') return
   unlockForm.value.privateKeyWif = persona.privkeyHex
   buildUnlockTransaction(false)
   announce(`${locale.value === 'tr' ? persona.nameTr : persona.nameEn} özel anahtarı ile imzalandı`)
@@ -3251,15 +3264,71 @@ function addUnlockStackItem() {
 }
 
 async function buildUnlockTransaction(broadcastViaRpc = false) {
-  unlockResult.value = await $fetch('/api/contracts', {
+  const { privateKeyWif, ...serverPayload } = unlockForm.value
+  const previewRes = await $fetch<any>('/api/contracts', {
     method: 'POST',
     body: {
       action: 'unlock',
       network: selectedNetwork.value,
-      ...unlockForm.value,
-      broadcastViaRpc
+      ...serverPayload,
+      broadcastViaRpc: false
     }
   })
+
+  const rawKey = (privateKeyWif || '').trim()
+  if (rawKey && previewRes?.sighashHex) {
+    const scheme = (serverPayload as any).signatureScheme === 'schnorr' ? 'schnorr' : 'ecdsa'
+    const localSig = signSighashLocally(previewRes.sighashHex, rawKey, scheme)
+    if (!localSig.valid || !localSig.signatureHex) {
+      unlockResult.value = {
+        ...previewRes,
+        signingError: localSig.error || 'Local signing failed'
+      }
+      return
+    }
+
+    const signedStack = serverPayload.stackItems.map(item => ({ ...item }))
+    const sigIdx = signedStack.findIndex(i => i.type === 'signature')
+    if (sigIdx !== -1) {
+      signedStack[sigIdx]!.value = localSig.signatureHex
+    } else {
+      signedStack.unshift({ type: 'signature', value: localSig.signatureHex })
+    }
+    const pkIdx = signedStack.findIndex(i => i.type === 'pubkey')
+    if (pkIdx !== -1 && localSig.signerPubkey) {
+      signedStack[pkIdx]!.value = localSig.signerPubkey
+    }
+
+    unlockForm.value.stackItems = signedStack
+    const finalRes = await $fetch<any>('/api/contracts', {
+      method: 'POST',
+      body: {
+        action: 'unlock',
+        network: selectedNetwork.value,
+        ...serverPayload,
+        stackItems: signedStack,
+        broadcastViaRpc
+      }
+    })
+    unlockResult.value = {
+      ...finalRes,
+      signatureHex: localSig.signatureHex,
+      signerPubkey: localSig.signerPubkey,
+      signingError: null
+    }
+  } else {
+    unlockResult.value = broadcastViaRpc
+      ? await $fetch('/api/contracts', {
+          method: 'POST',
+          body: {
+            action: 'unlock',
+            network: selectedNetwork.value,
+            ...serverPayload,
+            broadcastViaRpc
+          }
+        })
+      : previewRes
+  }
   announce(t('btnBuildUnlockScript'))
 }
 
@@ -3269,11 +3338,7 @@ const hashInputText = ref('KRISTA2026')
 const hashOutput = ref<any>(null)
 
 async function generateNewKeypair() {
-  const res = await $fetch<any>('/api/crypto', {
-    method: 'POST',
-    body: { action: 'keypair', network: selectedNetwork.value }
-  })
-  generatedKey.value = res.keypair
+  generatedKey.value = generateClientKeypair(selectedNetwork.value)
 }
 
 async function calculateHashes() {

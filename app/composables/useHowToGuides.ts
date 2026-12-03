@@ -492,10 +492,10 @@ export const SERVICE_HOWTO_GUIDES: ServiceHowToGuide[] = [
     steps: [
       {
         stepNumber: 1,
-        titleTr: 'Tek Tıkla 5 Formatta Anahtar Üretin',
-        titleEn: 'Generate Keys in 5 Formats with One Click',
-        descTr: '"4. Kripto Araçlar" sekmesinde "Yeni Anahtar Çifti Üret" butonuna basın. P2PKH Adresi, 33-bayt Compressed PubKey, 32-bayt Taproot x-only PubKey, 20-bayt PubKeyHash160 ve WIF Özel Anahtar anında üretilir.',
-        descEn: 'In Tab 4, click "Generate Keypair" to get a P2PKH Address, 33-byte Compressed PubKey, 32-byte Taproot x-only PubKey, 20-byte PubKeyHash160, and WIF Private Key.'
+        titleTr: 'Tarayıcı Belleğinde Yerel Anahtar Üretin (5 Format)',
+        titleEn: 'Generate Keys Locally in Browser Memory (5 Formats)',
+        descTr: '"4. Kripto Araçlar" sekmesinde "Yeni Anahtar Çifti Üret" butonuna basın. Tarayıcınızın yerel Web Crypto (CSPRNG) motoruyla sunucuya veri göndermeden P2PKH Adresi, 33-bayt Compressed PubKey, 32-bayt Taproot x-only PubKey, 20-bayt PubKeyHash160 ve WIF Özel Anahtar anında üretilir.',
+        descEn: 'In Tab 4, click "Generate Keypair" to derive a P2PKH Address, 33-byte Compressed PubKey, 32-byte Taproot x-only PubKey, 20-byte PubKeyHash160, and WIF Private Key locally using Web Crypto CSPRNG — nothing touches the server.'
       },
       {
         stepNumber: 2,
@@ -506,10 +506,10 @@ export const SERVICE_HOWTO_GUIDES: ServiceHowToGuide[] = [
       }
     ],
     notesTr: [
-      'Ürettiğiniz WIF özel anahtarını gerçek fonlarla kullanacaksanız güvenli bir yere kaydetmeyi unutmayın.'
+      'Anahtarlar ve harcama imzaları yalnızca tarayıcı belleğinizde üretilir; yüksek Mainnet tutarları için soğuk masaüstü (KristaTech Qt) veya donanım cüzdanı kullanmanız önerilir.'
     ],
     notesEn: [
-      'Always back up the WIF private key securely if you plan to lock real funds with a generated public key.'
+      'Keys and spend signatures are generated strictly inside browser memory; for high-value Mainnet holdings, prefer an offline desktop (KristaTech Qt) or hardware wallet.'
     ]
   },
   {

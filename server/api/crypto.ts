@@ -1,5 +1,4 @@
 import {
-  generateKristaKeypair,
   hash160,
   sha256,
   hash256,
@@ -12,16 +11,15 @@ import type { NetworkType } from '../utils/rpc'
 
 export default defineEventHandler(async event => {
   const body = await readBody(event)
-  const action = String(body?.action || 'keypair')
+  const action = String(body?.action || 'hash')
   const network: NetworkType =
-    body?.network === 'mainnet' ? 'mainnet' : body?.network === 'regtest' ? 'regtest' : 'testnet'
+    body?.network === 'testnet' ? 'testnet' : body?.network === 'regtest' ? 'regtest' : 'mainnet'
 
   if (action === 'keypair') {
-    const seed = body?.seed ? String(body.seed).slice(0, 4096) : undefined
-    return {
-      ok: true,
-      keypair: generateKristaKeypair(network, seed)
-    }
+    throw createError({
+      statusCode: 410,
+      statusMessage: 'Server-side keypair generation is disabled for security; generate keys locally in the browser.'
+    })
   }
 
   if (action === 'hash') {
