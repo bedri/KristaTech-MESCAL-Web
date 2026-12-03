@@ -2429,8 +2429,13 @@
           <div>
             <strong>KristaTech Coin</strong> • MESCAL v2 L-1 Smart Contract Studio ({{ currentLanguage.flag }} {{ currentLanguage.name }})
           </div>
-          <div class="font-mono">
-            BIP-341 Taproot • L-1 On-Chain Security
+          <div class="flex flex-wrap items-center gap-3 font-mono">
+            <span>BIP-341 Taproot • L-1 On-Chain Security</span>
+            <a href="https://krista.kristalteknoloji.com" target="_blank" rel="noopener noreferrer" class="hover:text-[#7695CD] transition-colors">Website</a>
+            <a href="https://explorer.kristalteknoloji.com" target="_blank" rel="noopener noreferrer" class="hover:text-[#7695CD] transition-colors">Explorer</a>
+            <a href="https://wallet.kristalteknoloji.com" target="_blank" rel="noopener noreferrer" class="hover:text-[#7695CD] transition-colors">Wallet</a>
+            <a href="https://treasury.kristalteknoloji.com" target="_blank" rel="noopener noreferrer" class="hover:text-[#7695CD] transition-colors">Treasury</a>
+            <a href="https://github.com/bedri/KristaTech-KRISTA" target="_blank" rel="noopener noreferrer" class="hover:text-[#F5897C] transition-colors">GitHub</a>
           </div>
         </div>
       </footer>
