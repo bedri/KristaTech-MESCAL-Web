@@ -907,8 +907,8 @@
                   <span class="leading-relaxed">
                     {{
                       locale === 'tr'
-                        ? 'Kontrat açıkça "target": "legacy" belirttiği veya Tapscript yaprağı >520 bayt sınırını aştığı için Taproot (P2TR) ile harcanamaz. Fonlama ve harcama için aşağıdaki Legacy P2SH adresini kullanın (multi-signature <=520B betikleri v2.3.1.0’da OP_CHECKSIGADD ile otomatik Taproot uyumludur).'
-                        : 'Under BIP-342 Tapscript rules (explicit target:"legacy" or >520B leaf limit), this contract is not Taproot-spendable. Fund and spend using Legacy P2SH below (<=520B multi-signature scripts automatically use Taproot OP_CHECKSIGADD in v2.3.1.0).'
+                        ? 'Kontrat açıkça "target": "legacy" belirttiği veya Tapscript yaprağı >520 bayt sınırını aştığı için Taproot (P2TR) ile harcanamaz. Fonlama ve harcama için aşağıdaki Legacy P2SH adresini kullanın (multi-signature <=520B betikleri v2.6.0.0’da OP_CHECKSIGADD ile otomatik Taproot uyumludur).'
+                        : 'Under BIP-342 Tapscript rules (explicit target:"legacy" or >520B leaf limit), this contract is not Taproot-spendable. Fund and spend using Legacy P2SH below (<=520B multi-signature scripts automatically use Taproot OP_CHECKSIGADD in v2.6.0.0).'
                     }}
                   </span>
                 </div>
@@ -2041,18 +2041,18 @@
             </div>
           </div>
 
-          <!-- KristaTech Core v2.3.1.0 (Protocol 71009) Consensus & Hardening Reference -->
+          <!-- KristaTech Core v2.6.0.0 (Protocol 71012) Consensus & Hardening Reference -->
           <div class="krista-card p-5 space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-card)] pb-2.5">
               <h2 class="text-sm font-extrabold">
                 {{
                   locale === 'tr'
-                    ? 'KristaTech Core v2.3.1.0 (Protokol 71009) L-1 Konsensüs & Ekonomi Referansı'
-                    : 'KristaTech Core v2.3.1.0 (Protocol 71009) L-1 Consensus & Tokenomics Reference'
+                    ? 'KristaTech Core v2.6.0.0 (Protokol 71012) L-1 Konsensüs & Ekonomi Referansı'
+                    : 'KristaTech Core v2.6.0.0 (Protocol 71012) L-1 Consensus & Tokenomics Reference'
                 }}
               </h2>
               <span class="px-2 py-0.5 rounded-lg text-[10px] font-mono font-bold bg-[#7695CD]/15 text-[#7695CD]">
-                Proto 71009 • SegWit + BIP-350
+                Proto 71012 • SegWit + BIP-350
               </span>
             </div>
 
