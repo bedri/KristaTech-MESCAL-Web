@@ -26,6 +26,10 @@ import {
   MAX_STANDARD_BARE_MESCAL_SIZE,
   MAX_STANDARD_BARE_MESCAL_SIGOPS,
   MAX_MESCAL_COMPILE_STEPS,
+  MAX_MESCAL_EC_PUBKEY_CHECKS,
+  PAY_TO_ANCHOR_SCRIPT_HEX,
+  isPayToAnchorScript,
+  SILENT_PAYMENT_HRPS,
   DEFAULT_TAPROOT_INTERNAL_KEY,
   OPCODES,
   pushInt64,
@@ -930,7 +934,7 @@ describe('11. KristaTech Core v1.6.0.0 (Protocol 70984) Sync & Consensus Hardeni
   })
 
   it('tracks KRISTA v2.6.0.0 protocol version & removes fictional 0xb4/0xb5 opcode claims from guides', () => {
-    assert.equal(KRISTA_PROTOCOL_VERSION, 71012)
+    assert.equal(KRISTA_PROTOCOL_VERSION, 71013)
     assert.equal(KRISTA_CORE_SUBVERSION, '/KristaTech Core:2.6.0/')
 
     const guideJson = JSON.stringify(SERVICE_HOWTO_GUIDES)
@@ -1568,7 +1572,7 @@ describe('MESCAL V4 Hardening, BIP-341 Tapscript ECDSA & @noble/curves migration
   })
 })
 
-describe('14. KristaTech Core v2.6.0.0 (Protocol 71012) — Tapscript OP_CHECKSIGADD, Native SegWit Witness Taproot & Bare MESCAL Policy', () => {
+describe('14. KristaTech Core v2.6.0.0 (Protocol 71013) — Tapscript OP_CHECKSIGADD, CTV/P2A, Decompiler Hardening & Native SegWit', () => {
   it('compiles & decompiles Tapscript multi-signature (OP_CHECKSIGADD + OP_NUMEQUAL) with x-only and compressed keys', () => {
     const aliceX = DEMO_KEYS.alicePub.slice(2)
     const bobX = DEMO_KEYS.bobPub.slice(2)
@@ -1877,5 +1881,79 @@ describe('14. KristaTech Core v2.6.0.0 (Protocol 71012) — Tapscript OP_CHECKSI
     assert.ok(cryptoApiSrc.includes('statusCode: 410'))
     assert.ok(contractsApiSrc.includes('Private keys must never be sent to the server'))
     assert.equal(contractsApiSrc.includes('sendtoaddress'), false)
+  })
+
+  it('recognizes BIP-119 OP_CHECKTEMPLATEVERIFY (0xb3), Pay-to-Anchor (P2A), and BIP-352 Silent Payment HRPs', () => {
+    assert.equal(OPCODES.OP_CHECKTEMPLATEVERIFY, 0xb3)
+    assert.equal(OPCODES.OP_NOP4, 0xb3)
+    assert.equal(scriptToAsm('b3'), 'OP_CHECKTEMPLATEVERIFY')
+
+    assert.equal(PAY_TO_ANCHOR_SCRIPT_HEX, '51024e73')
+    assert.equal(isPayToAnchorScript('51024e73'), true)
+    assert.equal(isPayToAnchorScript(Buffer.from('51024e73', 'hex')), true)
+    assert.equal(isPayToAnchorScript('5120' + '00'.repeat(32)), false)
+
+    assert.deepEqual(SILENT_PAYMENT_HRPS, {
+      mainnet: 'ktsp',
+      testnet: 'tksp',
+      regtest: 'ktrtsp'
+    })
+  })
+
+  it('enforces MAX_MESCAL_EC_PUBKEY_CHECKS = 64 DoS cap during decompilation', () => {
+    assert.equal(MAX_MESCAL_EC_PUBKEY_CHECKS, 64)
+    const aliceXOnly = DEMO_KEYS.alicePub.slice(2)
+    const singleCheckHex = `20${aliceXOnly}ad` // <32B x-only pk> OP_CHECKSIGVERIFY
+
+    const ok64 = decompileMescal(singleCheckHex.repeat(64))
+    assert.equal(ok64.valid, true, ok64.error)
+    assert.equal(ok64.target, 'tapscript')
+    assert.equal(ok64.contract?.actions.length, 64)
+
+    const err65 = decompileMescal(singleCheckHex.repeat(65))
+    assert.equal(err65.valid, false)
+    assert.equal(err65.error, 'Exceeded maximum EC pubkey parses in MESCAL script')
+  })
+
+  it('enforces strict minimal non-negative locktime decoding (DecodeLockTimeSlot parity)', () => {
+    // Valid minimal locktimes
+    const lt0 = decompileMescal('00b175')
+    assert.equal(lt0.valid, true, lt0.error)
+    assert.equal(lt0.contract?.actions[0].role, 'lock-time')
+    assert.equal(lt0.contract?.actions[0].time, 0)
+
+    const lt5 = decompileMescal('55b175')
+    assert.equal(lt5.valid, true, lt5.error)
+    assert.equal(lt5.contract?.actions[0].role, 'lock-time')
+    assert.equal(lt5.contract?.actions[0].time, 5)
+
+    const ltMaxUint32 = decompileMescal('05ffffffff00b175')
+    assert.equal(ltMaxUint32.valid, true, ltMaxUint32.error)
+    assert.equal(ltMaxUint32.contract?.actions[0].role, 'lock-time')
+    assert.equal(ltMaxUint32.contract?.actions[0].time, 4294967295)
+
+    // Non-minimal, negative, and >5-byte locktimes must be rejected
+    const invalidLockTimes = [
+      '0100b175', // non-minimal 1-byte 0x00
+      '0105b175', // non-minimal 1-byte 0x05
+      '0110b175', // non-minimal 1-byte 0x10
+      '0180b175', // negative zero 0x80
+      '0181b175', // negative -1
+      '020500b175', // non-minimal trailing 0x00
+      '06010203040506b175' // 6-byte push
+    ]
+    for (const hex of invalidLockTimes) {
+      const res = decompileMescal(hex)
+      assert.equal(res.valid, false, `Expected invalid locktime rejection for ${hex}`)
+    }
+
+    // Non-minimal locktime (0105) inside coin-lock-miner script must also be rejected
+    const badCoinLock = `${Buffer.concat([
+      pushData(Buffer.from(DEMO_KEYS.alicePub, 'hex')),
+      Buffer.from([OPCODES.OP_DROP, 0x01, 0x05, OPCODES.OP_CHECKLOCKTIMEVERIFY, OPCODES.OP_DROP, OPCODES.OP_DUP, OPCODES.OP_HASH160]),
+      pushData(Buffer.from(DEMO_KEYS.aliceHash160, 'hex')),
+      Buffer.from([OPCODES.OP_EQUALVERIFY, OPCODES.OP_CHECKSIG])
+    ]).toString('hex')}`
+    assert.equal(decompileMescal(badCoinLock).valid, false)
   })
 })

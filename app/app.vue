@@ -2041,96 +2041,96 @@
             </div>
           </div>
 
-          <!-- KristaTech Core v2.6.0.0 (Protocol 71012) Consensus & Hardening Reference -->
+          <!-- KristaTech Core v2.6.0.0 (Protocol 71013) Consensus & Hardening Reference -->
           <div class="krista-card p-5 space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-card)] pb-2.5">
               <h2 class="text-sm font-extrabold">
                 {{
                   locale === 'tr'
-                    ? 'KristaTech Core v2.6.0.0 (Protokol 71012) L-1 Konsensüs & Ekonomi Referansı'
-                    : 'KristaTech Core v2.6.0.0 (Protocol 71012) L-1 Consensus & Tokenomics Reference'
+                    ? 'KristaTech Core v2.6.0.0 (Protokol 71013) L-1 Konsensüs & Ekonomi Referansı'
+                    : 'KristaTech Core v2.6.0.0 (Protocol 71013) L-1 Consensus & Tokenomics Reference'
                 }}
               </h2>
               <span class="px-2 py-0.5 rounded-lg text-[10px] font-mono font-bold bg-[#7695CD]/15 text-[#7695CD]">
-                Proto 71012 • SegWit + BIP-350
+                Proto 71013 • CTV + P2A + BIP-352
               </span>
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
               <div class="krista-elevated p-3 space-y-1">
                 <div class="font-bold text-[#F5897C]">
-                  {{ locale === 'tr' ? 'KTIP-0016 3-Katmanlı Rol Ayrımı (10-Koltuk ADAM)' : 'KTIP-0016 3-Tier Role Separation (10-Seat ADAM)' }}
+                  {{ locale === 'tr' ? 'KTIP-0016 3-Katman & Yükseklik Geçitleri' : 'KTIP-0016 3-Tier & Height-Gated Resilience' }}
                 </div>
                 <p class="text-[11px] text-[var(--text-muted)] leading-relaxed">
                   {{
                     locale === 'tr'
-                      ? 'Masternode’lar (4.200 KRISTA; KTDIP3 wallet.dat mnmeta) ADAM madencilik komitesi dışında yalnızca LLMQ (4/5–11/15) ve Koord. görevi görür. #200 ModelD ile 10 koltuklu ADAM komitesi: 5 Coin-Lock (250 KRISTA) + 5 Free Entry (0 KRISTA); eşik 5→3 Mainnet/Regtest, 3 Testnet.'
-                      : 'Masternodes (4,200 KRISTA; KTDIP3 wallet.dat mnmeta) handle LLMQ (4/5–11/15) & Coordinator duties outside the ADAM committee. #200 ModelD 10-seat ADAM committee: 5 Coin-Lock (250 KRISTA) + 5 Free Entry (0 KRISTA); quorum threshold 5->3 Mainnet/Regtest, 3 Testnet.'
+                      ? 'Masternode’lar (4.200 KRISTA; KTDIP3) ADAM dışında LLMQ (4/5–11/15) ve Koord. görevi görür. 10 koltuk ADAM: 5 Coin-Lock (250 KRISTA) + 5 Free Entry (0 KRISTA; eşik 5→3). Geçitler: #6500 Zero-Coin Owner Auth, #12165 ADAM Acil Canlılık, #16600 LLMQ Dönem İçi Devir & Yasaklı MN Dışlama (Testnet/Regtest #1).'
+                      : 'Masternodes (4,200 KRISTA; KTDIP3) handle LLMQ (4/5–11/15) & Coordinator duties outside ADAM. 10-seat ADAM: 5 Coin-Lock (250 KRISTA) + 5 Free Entry (0 KRISTA; quorum 5→3). Gates: #6500 Zero-Coin Owner Auth, #12165 ADAM Emergency Liveness, #16600 LLMQ Mid-Epoch Turnover & Banned MN Exclusion (Testnet/Regtest #1).'
                   }}
                 </p>
               </div>
 
               <div class="krista-elevated p-3 space-y-1">
                 <div class="font-bold text-[#7695CD]">
-                  {{ locale === 'tr' ? 'Ekonomi: Model D 45/35/20 & KTIP-0015 rewarddb' : 'Tokenomics: Model D 45/35/20 & KTIP-0015 rewarddb' }}
+                  {{ locale === 'tr' ? 'Model D 45/35/20, KTIP-0015 & Hazine RPC' : 'Model D 45/35/20, KTIP-0015 & Treasury RPC' }}
                 </div>
                 <p class="text-[11px] text-[var(--text-muted)] leading-relaxed">
                   {{
                     locale === 'tr'
-                      ? '210M tavan, 0 premine, 17 KRISTA (-%2,15/90g), %93 net + %7 240-blok Hazine. Model D: %10 Pasif MN / %35 İmzacı LLMQ (M < 25 iken M/25 kademeli geçiş, lag-1 "KTLQ" makbuzu) / %35+ ADAM (%3,50/koltuk denge) / %20 Üretici (%17 Staker PoL 1x–3x + %3 Koord.). KTIP-0015 rewarddb: 4,20 KRISTA oto-ödeme, 24s (2.880 blk) hareketsizlik ödemesi, 90g "KTBRN" toz temizliği.'
-                      : '210M cap, 0 premine, 17 KRISTA (-2.15%/90d), 93% net + 7% 240-blk Treasury. Model D: 10% Passive MN / 35% Signer LLMQ (M/25 ramp when M < 25, lag-1 "KTLQ" receipt) / 35%+ ADAM (3.50%/seat steady-state) / 20% Producer (17% Staker PoL 1x–3x + 3% Coord). KTIP-0015 rewarddb: 4.20 KRISTA auto-flush, 24h (2,880 blk) inactivity flush, 90d "KTBRN" dust prune.'
+                      ? '210M tavan, 17 KRISTA (-%2,15/90g), %93 net + %7 Hazine (LLMQ Yönetişim RPC’leri). Model D: %10 Pasif MN / %35 İmzacı LLMQ (M<25 kademeli geçiş, lag-1 "KTLQ") / %35+ ADAM / %20 Üretici (%17 Staker PoL + %3 Koord.). KTIP-0015 rewarddb (4,20 oto-ödeme, 90g "KTBRN") & KTDIP3 v3 çoklu ödeme paylaşımı.'
+                      : '210M cap, 17 KRISTA (-2.15%/90d), 93% net + 7% Treasury (LLMQ Governance RPCs). Model D: 10% Passive MN / 35% Signer LLMQ (M<25 ramp-in, lag-1 "KTLQ") / 35%+ ADAM / 20% Producer (17% Staker PoL + 3% Coord). KTIP-0015 rewarddb (4.20 auto-flush, 90d "KTBRN") & KTDIP3 v3 multi-payee splits.'
                   }}
                 </p>
               </div>
 
               <div class="krista-elevated p-3 space-y-1">
                 <div class="font-bold text-emerald-400">
-                  {{ locale === 'tr' ? 'Madenci Kayıtları & Adaptif HashX11KVS' : 'Miner Registration & Adaptive HashX11KVS' }}
+                  {{ locale === 'tr' ? 'Madenci Kayıtları, CLTV & PoS Best-Kernel' : 'Miner Registration, CLTV & PoS Best-Kernel' }}
                 </div>
                 <p class="text-[11px] text-[var(--text-muted)] leading-relaxed">
                   {{
                     locale === 'tr'
-                      ? '33B sıkıştırılmış PK (02/03 = PKH), <500M blok CLTV (Coin-Lock +2880..+5760, 100-blok UTXO), opsiyonel V4 BLS öneki (<48B> <96B> OP_2DROP). Free Entry (0 KRISTA): 15–19b Mainnet / 12–16b Testnet / 8–12b Regtest, 20-blok Challenge tazeliği, 240-blok kira, tavan 150. 10 KRISTA Fonlu PoW-Lock kaldırılmıştır (bad-txns-powlock-deprecated).'
-                      : '33B compressed PK (02/03 = PKH), <500M block CLTV (Coin-Lock +2880..+5760, 100-conf), optional V4 BLS (<48B> <96B> OP_2DROP). Free Entry (0 KRISTA): 15–19b Mainnet / 12–16b Testnet / 8–12b Regtest, 20-blk challenge, 240-blk lease, cap 150. 10 KRISTA PoW-Lock deprecated (bad-txns-powlock-deprecated).'
+                      ? '33B sıkıştırılmış PK (02/03), minimal negatif-olmayan <500M blok CLTV (Coin-Lock +2880..+5760, 100-blk), opsiyonel V4 BLS (<48B> <96B> OP_2DROP). Free Entry: 15–19b Mainnet / 12–16b Testnet / 8–12b Regtest, 20-blk Challenge, 240-blk kira, tavan 150. v2.4+: PoS Best-Kernel UTXO seçimi & Birleşik Koord. İhalesi.'
+                      : '33B compressed PK (02/03), strict minimal non-negative <500M block CLTV (Coin-Lock +2880..+5760, 100-conf), optional V4 BLS (<48B> <96B> OP_2DROP). Free Entry: 15–19b Mainnet / 12–16b Testnet / 8–12b Regtest, 20-blk challenge, 240-blk lease, cap 150. v2.4+: PoS Best-Kernel UTXO selection & Unified Coordinator Auction.'
                   }}
                 </p>
               </div>
 
               <div class="krista-elevated p-3 space-y-1">
                 <div class="font-bold text-[#F5897C]">
-                  {{ locale === 'tr' ? 'Tam SegWit (BIP-141/144) & Native Witness P2TR' : 'Full SegWit (BIP-141/144) & Native Witness P2TR' }}
+                  {{ locale === 'tr' ? 'SegWit, P2TR, P2A & BIP-352 Silent Payments' : 'SegWit, P2TR, P2A & BIP-352 Silent Payments' }}
                 </div>
                 <p class="text-[11px] text-[var(--text-muted)] leading-relaxed">
                   {{
                     locale === 'tr'
-                      ? 'v2.1+ itibarıyla Tam SegWit (kt1q / tk1q / ktrt1q) ve Native Witness Taproot (kt1p / tk1p / ktrt1p, BIP-350 0x2bc830a3) aktiftir. Taproot harcamalarında scriptSig boştur; yığın, leafScript ve controlBlock BIP-144 txinwitness içinde taşınır (ayrı TXID / WTXID).'
-                      : 'Full SegWit (kt1q / tk1q / ktrt1q) and Native Witness Taproot (kt1p / tk1p / ktrt1p, BIP-350 0x2bc830a3) activated in v2.1+. Taproot spends use an empty scriptSig with args, leafScript, and controlBlock inside BIP-144 txinwitness (distinct TXID / WTXID).'
+                      ? 'Tam SegWit (kt1q / tk1q), P2TR (kt1p / tk1p, BIP-350 0x2bc830a3), Pay-to-Anchor P2A (OP_1 0x4e73, TRUC v3 / 1P1C paket aktarımı / BIP-125 RBF), BIP-352 Silent Payments (ktsp1 / tksp1 / ktrtsp1), BIP-339 WTXIDRELAY & BIP-155 ADDRv2 (Tor v3 / I2P / CJDNS).'
+                      : 'Full SegWit (kt1q / tk1q), P2TR (kt1p / tk1p, BIP-350 0x2bc830a3), Pay-to-Anchor P2A (OP_1 0x4e73, TRUC v3 / 1P1C package relay / BIP-125 RBF), BIP-352 Silent Payments (ktsp1 / tksp1 / ktrtsp1), BIP-339 WTXIDRELAY & BIP-155 ADDRv2 (Tor v3 / I2P / CJDNS).'
                   }}
                 </p>
               </div>
 
               <div class="krista-elevated p-3 space-y-1">
                 <div class="font-bold text-[#7695CD]">
-                  {{ locale === 'tr' ? 'MESCAL Tapscript (OP_CHECKSIGADD) & Çıplak Politika' : 'MESCAL Tapscript (OP_CHECKSIGADD) & Bare Policy' }}
+                  {{ locale === 'tr' ? 'MESCAL Tapscript, CTV (0xb3) & KTIP-0013' : 'MESCAL Tapscript, CTV (0xb3) & KTIP-0013' }}
                 </div>
                 <p class="text-[11px] text-[var(--text-muted)] leading-relaxed">
                   {{
                     locale === 'tr'
-                      ? 'target: "legacy" | "tapscript" desteği: Tapscript çoklu imzada OP_CHECKSIGADD (0xba) + <m> OP_NUMEQUAL ve 32B x-only PK desteklenir (1..520B yaprak, <=2048 adım). Çıplak TX_MESCAL_CONTRACT sınırı: 1.650 B ve 15 sigop (Prefilter <=4.096 B). Tapscript ECDSA tanımlı hashtype (0x01) zorunludur.'
-                      : 'Supports target: "legacy" | "tapscript": Tapscript multisig compiles to OP_CHECKSIGADD (0xba) + <m> OP_NUMEQUAL and accepts 32B x-only PKs (1..520B leaf, <=2048 steps). Bare TX_MESCAL_CONTRACT standard policy: 1,650 B and 15 accurate sigops (prefilter <=4,096 B). Tapscript ECDSA requires defined hashtype (0x01).'
+                      ? 'OP_CHECKSIGADD (0xba), <=520B yaprak, <=2048 adım, MAX_MESCAL_EC_PUBKEY_CHECKS = 64 DoS sınırı, çıplak politika 1.650 B / 15 sigop. BIP-119 OP_CHECKTEMPLATEVERIFY (0xb3) + KTIP-0013 Paylaşımlı MN (BIP-327 MuSig2, BIP-371/373 PSBT, P2P shmnoffer / shmnjoin / shmnocancel). Zorunlu NULLDUMMY & CTV.'
+                      : 'OP_CHECKSIGADD (0xba), <=520B leaf, <=2048 steps, MAX_MESCAL_EC_PUBKEY_CHECKS = 64 DoS cap, bare policy 1,650 B / 15 sigops. BIP-119 OP_CHECKTEMPLATEVERIFY (0xb3) + KTIP-0013 Shared MNs (BIP-327 MuSig2, BIP-371/373 PSBT, P2P shmnoffer / shmnjoin / shmnocancel). Mandatory NULLDUMMY & CTV.'
                   }}
                 </p>
               </div>
 
               <div class="krista-elevated p-3 space-y-1">
                 <div class="font-bold text-amber-400">
-                  {{ locale === 'tr' ? 'OP_RETURN, Budanan Özellikler, Portal & Explorer' : 'OP_RETURN, Pruned Rules, Portal & Explorer' }}
+                  {{ locale === 'tr' ? 'Core Modernizasyonu, OP_RETURN & Bağlantılar' : 'Core Modernization, OP_RETURN & Links' }}
                 </div>
                 <p class="text-[11px] text-[var(--text-muted)] leading-relaxed">
                   {{
                     locale === 'tr'
-                      ? 'PoM, PoB, FutureBlocks ve 1000x OP_RETURN ücreti kaldırıldı. MAX_OP_RETURN_RELAY = 83 B (ProTx muafiyeti <=640 B). Portal & Explorer:'
-                      : 'PoM, PoB, FutureBlocks & 1000x OP_RETURN fee removed. MAX_OP_RETURN_RELAY = 83 B (ProTx exempt <=640 B). Portal & Explorer:'
+                      ? 'SQLite3 cüzdan, BIP-380..390 Descriptors, HWI, BIP-322, AssumeUTXO, -prune, BIP-330 Erlay, OpenSSL-siz CSPRNG. MAX_OP_RETURN_RELAY = 83 B (ProTx <=640 B). Portal & Explorer:'
+                      : 'SQLite3 wallet, BIP-380..390 Descriptors, HWI, BIP-322, AssumeUTXO, -prune, BIP-330 Erlay, OpenSSL-free CSPRNG. MAX_OP_RETURN_RELAY = 83 B (ProTx <=640 B). Portal & Explorer:'
                   }}
                   <a
                     href="https://krista.kristalteknoloji.com"
@@ -2621,7 +2621,7 @@ const opcodeDocs = [
   { role: 'coin-lock-miner', params: '33B compressed PK (02/03), <500M blk, 20B PKH + opsiyonel V4 BLS (48B/96B)', cscript: '[<BLS_PK(48B)> <BLS_PoP(96B)> OP_2DROP] <MinerPK(33B)> OP_DROP <LockBlk> OP_CLTV OP_DROP P2PKH' },
   { role: 'pow-miner', params: 'even-hex Nonce (1..520B), 32B Challenge (<=20 blk), 33B PK, <500M blk, 20B PKH + V4 BLS', cscript: '[<48B> <96B> OP_2DROP] <Nonce> <Challenge(32B)> <PK(33B)> 3xOP_DROP <LockBlk> OP_CLTV OP_DROP P2PKH' },
   { role: 'number / add / sub', params: 'inputs[value] / value (4B CScriptNum: -2147483647..2147483647)', cscript: '<value> / OP_ADD / OP_SUB / OP_NUMEQUAL / OP_GREATERTHAN' },
-  { role: 'Tapscript & SegWit (v2.3)', params: 'target: "legacy" | "tapscript", <=520B leaf, <=1650B / 15 sigops bare, BIP-144 witness', cscript: 'OP_CHECKSIGADD (0xba) | OP_CODESEPARATOR (0xab) | SegWit v0 (kt1q) & P2TR (kt1p)' }
+  { role: 'Tapscript, CTV & P2A (v2.6)', params: 'target: "legacy" | "tapscript", <=520B leaf, <=1650B / 15 sigops bare, EC pubkey cap 64, BIP-352 (ktsp1)', cscript: 'OP_CHECKTEMPLATEVERIFY (0xb3) | OP_CHECKSIGADD (0xba) | OP_CODESEPARATOR (0xab) | P2A (OP_1 0x4e73) | kt1q / kt1p' }
 ]
 
 function detectPersonaLabel(val: any): string {

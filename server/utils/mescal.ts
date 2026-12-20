@@ -7,6 +7,17 @@ export type MescalCompileTarget = 'legacy' | 'tapscript'
 export const MAX_STANDARD_BARE_MESCAL_SIZE = 1650
 export const MAX_STANDARD_BARE_MESCAL_SIGOPS = 15
 export const MAX_MESCAL_COMPILE_STEPS = 2048
+export const MAX_MESCAL_EC_PUBKEY_CHECKS = 64
+
+// Pay-to-Anchor (P2A / TX_WITNESS_V1_ANCHOR) script: OP_1 <0x4e73>
+export const PAY_TO_ANCHOR_SCRIPT_HEX = '51024e73'
+
+// BIP-352 Silent Payment HRPs (from src/chainparams.h SilentPaymentHRP())
+export const SILENT_PAYMENT_HRPS = {
+  mainnet: 'ktsp',
+  testnet: 'tksp',
+  regtest: 'ktrtsp'
+} as const
 
 // Standard BIP-341 NUMS (Nothing Up My Sleeve) x-only internal public key
 export const DEFAULT_TAPROOT_INTERNAL_KEY =
@@ -68,6 +79,7 @@ export const OPCODES = {
   OP_NOP1: 0xb0,
   OP_CHECKLOCKTIMEVERIFY: 0xb1,
   OP_CHECKSEQUENCEVERIFY: 0xb2,
+  OP_CHECKTEMPLATEVERIFY: 0xb3,
   OP_NOP4: 0xb3,
   OP_NOP5: 0xb4,
   OP_NOP6: 0xb5,
@@ -128,7 +140,7 @@ const OPCODE_NAMES: Record<number, string> = {
   0xb0: 'OP_NOP1',
   0xb1: 'OP_CHECKLOCKTIMEVERIFY',
   0xb2: 'OP_CHECKSEQUENCEVERIFY',
-  0xb3: 'OP_NOP4',
+  0xb3: 'OP_CHECKTEMPLATEVERIFY',
   0xb4: 'OP_NOP5',
   0xb5: 'OP_NOP6',
   0xb6: 'OP_NOP7',
@@ -2025,6 +2037,34 @@ function chunkToBigInt(chunk: ScriptChunk): bigint {
   return 0n
 }
 
+// Strict minimal non-negative locktime decoder matching DecodeLockTimeSlot in src/script/mescal.cpp
+function decodeLockTimeChunk(chunk: ScriptChunk): number | null {
+  const op = chunk.opcode
+  if (op === OPCODES.OP_0) return 0
+  if (op >= OPCODES.OP_1 && op <= OPCODES.OP_16) {
+    return op - OPCODES.OP_1 + 1
+  }
+  if (op >= 1 && op <= 5 && chunk.data && chunk.data.length === op) {
+    if (
+      chunk.data.length === 1 &&
+      (chunk.data[0] === 0 || chunk.data[0] === 0x80 || (chunk.data[0]! >= 1 && chunk.data[0]! <= 16))
+    ) {
+      return null
+    }
+    if (
+      chunk.data.length > 1 &&
+      (chunk.data[chunk.data.length - 1]! & 0x7f) === 0 &&
+      (chunk.data[chunk.data.length - 2]! & 0x80) === 0
+    ) {
+      return null
+    }
+    const val = deserializeScriptNum(chunk.data)
+    if (val < 0n) return null
+    return Number(val)
+  }
+  return null
+}
+
 // Decompiler matching CMescal::Decompile in src/script/mescal.cpp
 function decompileRange(
   chunks: ScriptChunk[],
@@ -2033,10 +2073,19 @@ function decompileRange(
   outActions: any[],
   stopOnIfElseEndif: boolean,
   depth: number,
-  stateRef: { usedTapscript: boolean }
+  stateRef: { usedTapscript: boolean; ecPubKeyChecks: number }
 ): { ok: boolean; error?: string } {
   if (depth > 32) {
     return { ok: false, error: 'Maximum recursion depth (32) exceeded during decompilation' }
+  }
+
+  const checkIsXOnlyPubkey = (chunk: ScriptChunk): { match: boolean; error?: string } => {
+    if (!chunk.data || chunk.data.length !== 32) return { match: false }
+    if (stateRef.ecPubKeyChecks >= MAX_MESCAL_EC_PUBKEY_CHECKS) {
+      return { match: false, error: 'Exceeded maximum EC pubkey parses in MESCAL script' }
+    }
+    stateRef.ecPubKeyChecks++
+    return { match: isValidXOnlyPubkeyHex(chunk.data.toString('hex')) }
   }
 
   while (posRef.idx < endIdx) {
@@ -2070,6 +2119,7 @@ function decompileRange(
 
     // 0a. pow-miner (TX_ADAM_POWLOCK):
     // [<48B blsPubKey> <96B blsPoP> OP_2DROP] <Nonce> <Challenge> <MinerPubKey> OP_DROP OP_DROP OP_DROP <LockTime> OP_CHECKLOCKTIMEVERIFY OP_DROP OP_DUP OP_HASH160 <PubKeyHash> OP_EQUALVERIFY OP_CHECKSIG
+    const powLockTime = minerStart + 13 < endIdx ? decodeLockTimeChunk(chunks[minerStart + 6]!) : null
     if (
       minerStart + 13 < endIdx &&
       (isScriptNumChunk(chunks[minerStart]!) || Boolean(chunks[minerStart]!.data)) &&
@@ -2081,7 +2131,7 @@ function decompileRange(
       chunks[minerStart + 3]!.opcode === OPCODES.OP_DROP &&
       chunks[minerStart + 4]!.opcode === OPCODES.OP_DROP &&
       chunks[minerStart + 5]!.opcode === OPCODES.OP_DROP &&
-      isScriptNumChunk(chunks[minerStart + 6]!) &&
+      powLockTime !== null &&
       chunks[minerStart + 7]!.opcode === OPCODES.OP_CHECKLOCKTIMEVERIFY &&
       chunks[minerStart + 8]!.opcode === OPCODES.OP_DROP &&
       chunks[minerStart + 9]!.opcode === OPCODES.OP_DUP &&
@@ -2101,7 +2151,7 @@ function decompileRange(
           ? chChunk.data.toString('hex')
           : serializeScriptNum(chunkToBigInt(chChunk)).toString('hex') || '00'
       const pubkey = chunks[minerStart + 2]!.data!.toString('hex')
-      const time = Number(chunkToBigInt(chunks[minerStart + 6]!))
+      const time = powLockTime
       const pkHash = chunks[minerStart + 11]!.data!.toString('hex')
 
       const powInputs: MescalInputEntry[] = [
@@ -2138,12 +2188,13 @@ function decompileRange(
 
     // 0b. coin-lock-miner (TX_ADAM_COINLOCK):
     // [<48B blsPubKey> <96B blsPoP> OP_2DROP] <MinerPubKey> OP_DROP <LockTime> OP_CHECKLOCKTIMEVERIFY OP_DROP OP_DUP OP_HASH160 <PubKeyHash> OP_EQUALVERIFY OP_CHECKSIG
+    const coinLockTime = minerStart + 9 < endIdx ? decodeLockTimeChunk(chunks[minerStart + 2]!) : null
     if (
       minerStart + 9 < endIdx &&
       isPubkeyChunk(chunks[minerStart]!) &&
       (!hasV4BlsPrefix || chunks[minerStart]!.data?.length === 33) &&
       chunks[minerStart + 1]!.opcode === OPCODES.OP_DROP &&
-      isScriptNumChunk(chunks[minerStart + 2]!) &&
+      coinLockTime !== null &&
       chunks[minerStart + 3]!.opcode === OPCODES.OP_CHECKLOCKTIMEVERIFY &&
       chunks[minerStart + 4]!.opcode === OPCODES.OP_DROP &&
       chunks[minerStart + 5]!.opcode === OPCODES.OP_DUP &&
@@ -2153,7 +2204,7 @@ function decompileRange(
       chunks[minerStart + 9]!.opcode === OPCODES.OP_CHECKSIG
     ) {
       const pubkey = chunks[minerStart]!.data!.toString('hex')
-      const time = Number(chunkToBigInt(chunks[minerStart + 2]!))
+      const time = coinLockTime
       const pkHash = chunks[minerStart + 7]!.data!.toString('hex')
 
       const coinLockInputs: MescalInputEntry[] = [
@@ -2267,47 +2318,55 @@ function decompileRange(
 
     // 3a. Tapscript multi-signature: <pk_0> OP_CHECKSIG (<pk_i> OP_CHECKSIGADD)* <m> OP_NUMEQUAL
     // Must run BEFORE single check-signature-verification (<pk> OP_CHECKSIG).
-    if (
-      i + 3 < endIdx &&
-      isAnyPubkeyChunk(chunks[i]!) &&
-      chunks[i + 1]!.opcode === OPCODES.OP_CHECKSIG
-    ) {
-      const pks: string[] = [chunks[i]!.data!.toString('hex')]
-      let tempPos = i + 2
-      while (
-        pks.length < 20 &&
-        tempPos + 1 < endIdx &&
-        isAnyPubkeyChunk(chunks[tempPos]!) &&
-        chunks[tempPos + 1]!.opcode === OPCODES.OP_CHECKSIGADD
-      ) {
-        pks.push(chunks[tempPos]!.data!.toString('hex'))
-        tempPos += 2
+    if (i + 3 < endIdx && chunks[i + 1]!.opcode === OPCODES.OP_CHECKSIG) {
+      const isFirstLegacyPk = isPubkeyChunk(chunks[i]!)
+      const firstXOnly = isFirstLegacyPk ? { match: false } : checkIsXOnlyPubkey(chunks[i]!)
+      if (firstXOnly.error) {
+        return { ok: false, error: firstXOnly.error }
       }
-      if (
-        tempPos + 1 < endIdx &&
-        isScriptNumChunk(chunks[tempPos]!) &&
-        chunks[tempPos + 1]!.opcode === OPCODES.OP_NUMEQUAL
-      ) {
-        const mBig = chunkToBigInt(chunks[tempPos]!)
-        const m = Number(mBig)
-        const n = pks.length
-        if (mBig >= 1n && m <= n && n <= 20) {
-          stateRef.usedTapscript = true
-          outActions.push({
-            name: 'multi-signature',
-            type: 'basic',
-            role: 'multi-signature',
-            m,
-            n,
-            pubkeys: pks,
-            inputs: [
-              { name: 'm', type: 'int', value: m },
-              { name: 'Signatures', type: 'array', value: pks },
-              { name: 'n', type: 'int', value: n }
-            ]
-          })
-          posRef.idx = tempPos + 2
-          continue
+      if (isFirstLegacyPk || firstXOnly.match) {
+        const pks: string[] = [chunks[i]!.data!.toString('hex')]
+        let tempPos = i + 2
+        while (
+          pks.length < 20 &&
+          tempPos + 1 < endIdx &&
+          chunks[tempPos + 1]!.opcode === OPCODES.OP_CHECKSIGADD
+        ) {
+          const isNextLegacyPk = isPubkeyChunk(chunks[tempPos]!)
+          const nextXOnly = isNextLegacyPk ? { match: false } : checkIsXOnlyPubkey(chunks[tempPos]!)
+          if (nextXOnly.error) {
+            return { ok: false, error: nextXOnly.error }
+          }
+          if (!isNextLegacyPk && !nextXOnly.match) break
+          pks.push(chunks[tempPos]!.data!.toString('hex'))
+          tempPos += 2
+        }
+        if (
+          tempPos + 1 < endIdx &&
+          isScriptNumChunk(chunks[tempPos]!) &&
+          chunks[tempPos + 1]!.opcode === OPCODES.OP_NUMEQUAL
+        ) {
+          const mBig = chunkToBigInt(chunks[tempPos]!)
+          const m = Number(mBig)
+          const n = pks.length
+          if (mBig >= 1n && m <= n && n <= 20) {
+            stateRef.usedTapscript = true
+            outActions.push({
+              name: 'multi-signature',
+              type: 'basic',
+              role: 'multi-signature',
+              m,
+              n,
+              pubkeys: pks,
+              inputs: [
+                { name: 'm', type: 'int', value: m },
+                { name: 'Signatures', type: 'array', value: pks },
+                { name: 'n', type: 'int', value: n }
+              ]
+            })
+            posRef.idx = tempPos + 2
+            continue
+          }
         }
       }
     }
@@ -2315,25 +2374,31 @@ function decompileRange(
     // 3b. check-signature-verification: <32B x-only, 33B compressed, or 65B uncompressed> OP_CHECKSIG or OP_CHECKSIGVERIFY
     if (
       i + 1 < endIdx &&
-      isAnyPubkeyChunk(chunks[i]!) &&
       (chunks[i + 1]!.opcode === OPCODES.OP_CHECKSIG || chunks[i + 1]!.opcode === OPCODES.OP_CHECKSIGVERIFY)
     ) {
-      if (isXOnlyPubkeyChunk(chunks[i]!)) {
-        stateRef.usedTapscript = true
+      const isLegacyPk = isPubkeyChunk(chunks[i]!)
+      const xOnlyRes = isLegacyPk ? { match: false } : checkIsXOnlyPubkey(chunks[i]!)
+      if (xOnlyRes.error) {
+        return { ok: false, error: xOnlyRes.error }
       }
-      const pk = chunks[i]!.data!.toString('hex')
-      const isVerify = chunks[i + 1]!.opcode === OPCODES.OP_CHECKSIGVERIFY
-      const actionObj: Record<string, any> = {
-        name: 'check-signature-verification',
-        type: 'basic',
-        role: 'check-signature-verification',
-        verify: isVerify,
-        pubkey: pk,
-        inputs: [{ name: 'pubkey', type: 'pubkey', value: pk }]
+      if (isLegacyPk || xOnlyRes.match) {
+        if (xOnlyRes.match) {
+          stateRef.usedTapscript = true
+        }
+        const pk = chunks[i]!.data!.toString('hex')
+        const isVerify = chunks[i + 1]!.opcode === OPCODES.OP_CHECKSIGVERIFY
+        const actionObj: Record<string, any> = {
+          name: 'check-signature-verification',
+          type: 'basic',
+          role: 'check-signature-verification',
+          verify: isVerify,
+          pubkey: pk,
+          inputs: [{ name: 'pubkey', type: 'pubkey', value: pk }]
+        }
+        outActions.push(actionObj)
+        posRef.idx += 2
+        continue
       }
-      outActions.push(actionObj)
-      posRef.idx += 2
-      continue
     }
 
     // 4. multi-signature: <m> <pk1>...<pkn> <n> OP_CHECKMULTISIG (0xae) or OP_CHECKMULTISIGVERIFY (0xaf)
@@ -2387,20 +2452,21 @@ function decompileRange(
     // 5. lock-time: <num> OP_CHECKLOCKTIMEVERIFY OP_DROP
     if (
       i + 2 < endIdx &&
-      isScriptNumChunk(chunks[i]!) &&
       chunks[i + 1]!.opcode === OPCODES.OP_CHECKLOCKTIMEVERIFY &&
       chunks[i + 2]!.opcode === OPCODES.OP_DROP
     ) {
-      const tVal = Number(chunkToBigInt(chunks[i]!))
-      outActions.push({
-        name: 'lock-time',
-        type: 'basic',
-        role: 'lock-time',
-        time: tVal,
-        inputs: [{ name: 'lock-time', type: 'int', value: tVal }]
-      })
-      posRef.idx += 3
-      continue
+      const lockTimeVal = decodeLockTimeChunk(chunks[i]!)
+      if (lockTimeVal !== null) {
+        outActions.push({
+          name: 'lock-time',
+          type: 'basic',
+          role: 'lock-time',
+          time: lockTimeVal,
+          inputs: [{ name: 'lock-time', type: 'int', value: lockTimeVal }]
+        })
+        posRef.idx += 3
+        continue
+      }
     }
 
     // 6. if-condition: OP_IF ... [OP_ELSE ...] OP_ENDIF
@@ -2592,7 +2658,7 @@ export function decompileMescal(scriptHex: string): MescalDecompileResult {
 
   const actions: any[] = []
   const posRef = { idx: 0 }
-  const stateRef = { usedTapscript: false }
+  const stateRef = { usedTapscript: false, ecPubKeyChecks: 0 }
   const res = decompileRange(chunks, posRef, chunks.length, actions, false, 0, stateRef)
   if (!res.ok) {
     return {
@@ -3043,6 +3109,20 @@ export function decodeWifOrPrivKey(wifOrHex: string): {
     if (privBuf) privBuf.fill(0)
     if (body) body.fill(0)
   }
+}
+
+export function isPayToAnchorScript(scriptOrHex: Buffer | string): boolean {
+  if (Buffer.isBuffer(scriptOrHex)) {
+    return (
+      scriptOrHex.length === 4 &&
+      scriptOrHex[0] === 0x51 &&
+      scriptOrHex[1] === 0x02 &&
+      scriptOrHex[2] === 0x4e &&
+      scriptOrHex[3] === 0x73
+    )
+  }
+  if (typeof scriptOrHex !== 'string') return false
+  return scriptOrHex.trim().replace(/^0x/i, '').toLowerCase() === PAY_TO_ANCHOR_SCRIPT_HEX
 }
 
 export function addressToScriptPubKey(address: string): Buffer | null {
